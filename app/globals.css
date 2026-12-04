@@ -2351,7 +2351,8 @@ button, input, select { font: inherit; letter-spacing: 0; }
 .op-calendar-month-picker input { flex: 1; min-width: 150px; }
 .op-calendar-month-picker button, .op-calendar-month-list button { border: 1px solid #ccd7d2; border-radius: 6px; padding: 6px 10px; background: white; color: #31594a; cursor: pointer; }
 .op-calendar-month-list button { display: inline-flex; align-items: center; gap: 5px; }
-.op-calendar-month-list small { color: #61716b; }
+.op-calendar-month-list button[aria-pressed="true"] { background: #1f6a53; border-color: #1f6a53; color: white; }
+.op-calendar-months small { color: #61716b; }
 @media (max-width: 700px) {
   .op-calendar-bill-item { grid-template-columns: 1fr; }
   .op-calendar-bill-item > label:first-child, .op-calendar-bill-item > .op-calendar-months { grid-column: auto; }

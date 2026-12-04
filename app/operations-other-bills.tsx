@@ -51,6 +51,14 @@ import {
 } from "./operations-utils";
 import { RecordLossModal } from "./operations-billing";
 
+const CALENDAR_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function calendarMonthLabel(value: string) {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value);
+  if (match) return CALENDAR_MONTHS[Number(match[2]) - 1];
+  return CALENDAR_MONTHS.find((month) => month.toLowerCase() === value.toLowerCase()) ?? value;
+}
+
 function OtherBillForm({
   store,
   bill,
@@ -94,7 +102,6 @@ function OtherBillForm({
           .includes(normalizedSearch),
       )
     : store.clients;
-  const [monthInputs, setMonthInputs] = useState<Record<number, string>>({});
   const [items, setItems] = useState<OtherBillItem[]>(
     (
       bill?.items ?? [
@@ -379,22 +386,22 @@ function OtherBillForm({
             </label>
             {category === "Calendar" ? <>
               <div className="op-calendar-months">
-                <span>Months</span>
+                <span>Months — select as many as needed</span>
                 <div className="op-calendar-month-picker">
-                  <input aria-label="Month to add" type="month" value={monthInputs[item.id] ?? ""} onChange={(event) => setMonthInputs((current) => ({ ...current, [item.id]: event.target.value }))} />
-                  <button type="button" onClick={() => {
-                    const month = monthInputs[item.id];
-                    if (month && !(item.months ?? []).includes(month)) updateItem(index, { months: [...(item.months ?? []), month].sort() });
-                    setMonthInputs((current) => ({ ...current, [item.id]: "" }));
-                  }}>Add month</button>
+                  <button type="button" onClick={() => updateItem(index, { months: CALENDAR_MONTHS.slice(0, 6) })}>Jan–Jun</button>
+                  <button type="button" onClick={() => updateItem(index, { months: CALENDAR_MONTHS.slice(6) })}>Jul–Dec</button>
+                  <button type="button" onClick={() => updateItem(index, { months: [...CALENDAR_MONTHS] })}>All 12 months</button>
+                  <button type="button" onClick={() => updateItem(index, { months: [] })}>Clear</button>
                 </div>
                 <div className="op-calendar-month-list">
-                  {(item.months ?? []).map((month) => <button type="button" key={month} onClick={() => updateItem(index, { months: (item.months ?? []).filter((value) => value !== month) })} aria-label={`Remove ${month}`}>
-                    {new Date(`${month}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" })} <X size={14} />
-                  </button>)}
-                  {item.months?.length === 0 && <small>Select at least one month.</small>}
-                  {!item.months && <small>Older bill: {item.quantity} month(s) recorded. Add months to update the selection.</small>}
+                  {CALENDAR_MONTHS.map((month) => {
+                    const selected = (item.months ?? []).some((value) => calendarMonthLabel(value) === month);
+                    return <button type="button" key={month} aria-pressed={selected} onClick={() => updateItem(index, { months: selected ? (item.months ?? []).filter((value) => calendarMonthLabel(value) !== month) : [...(item.months ?? []), month].sort((a, b) => CALENDAR_MONTHS.indexOf(a) - CALENDAR_MONTHS.indexOf(b)) })}>{month}</button>;
+                  })}
+                  {(item.months ?? []).filter((month) => !CALENDAR_MONTHS.includes(calendarMonthLabel(month))).map((month, monthIndex) => <button type="button" key={`${month}-${monthIndex}`} onClick={() => updateItem(index, { months: (item.months ?? []).filter((_, index) => index !== (item.months ?? []).indexOf(month)) })} aria-label={`Remove ${month}`}>{month} <X size={14} /></button>)}
                 </div>
+                {item.months && <small>{item.months.length ? `Selected: ${item.months.map(calendarMonthLabel).join(", ")}` : "Select at least one month."}</small>}
+                {!item.months && <small>Older bill: {item.quantity} month(s) recorded. Select months to update the selection.</small>}
               </div>
               <label><span>Calendar size</span><select required value={item.calendarSize ?? ""} onChange={(event) => updateItem(index, { calendarSize: event.target.value as "Short" | "Big" })}>
                 <option value="">Select size</option>
@@ -870,7 +877,7 @@ function OtherBillPrint({
             <tbody>
               {bill.items.map((item) => (
                 <tr key={item.id}>
-                  <td>{item.description}{bill.category === "Calendar" && item.calendarSize && <><br />{item.calendarSize} calendar</>}{bill.category === "Calendar" && item.months?.length ? <><br />{item.months.map((month) => new Date(`${month}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" })).join(", ")}</> : null}{item.fromDate && item.toDate && <><br />{fmt(item.fromDate)} to {fmt(item.toDate)}</>}{item.publishingDate && <><br />Publishing: {fmt(item.publishingDate)}</>}</td>
+                  <td>{item.description}{bill.category === "Calendar" && item.calendarSize && <><br />{item.calendarSize} calendar</>}{bill.category === "Calendar" && item.months?.length ? <><br />{item.months.map((month) => /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? `${calendarMonthLabel(month)} ${month.slice(0, 4)}` : month).join(", ")}</> : null}{item.fromDate && item.toDate && <><br />{fmt(item.fromDate)} to {fmt(item.toDate)}</>}{item.publishingDate && <><br />Publishing: {fmt(item.publishingDate)}</>}</td>
                   <td>{item.quantity}{bill.category === "Calendar" && item.months ? ` / ${item.adCount ?? 1} ads` : ""}</td>
                   <td>{money(item.rate)}</td>
                   <td>{money(item.amount)}</td>
