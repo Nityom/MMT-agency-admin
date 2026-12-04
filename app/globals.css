@@ -2338,22 +2338,49 @@ button, input, select { font: inherit; letter-spacing: 0; }
 
 
 
-.op-calendar-bill-item { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
-.op-calendar-bill-item > label:first-child { grid-column: 1 / 3; }
-.op-calendar-bill-item > .op-calendar-months { grid-column: 3 / -1; }
-.op-calendar-bill-item > label:nth-child(n) { grid-column: auto; }
-.op-calendar-bill-item > label:first-child { grid-column: 1 / 3; }
-.op-calendar-bill-item > .op-other-bill-item-figures, .op-calendar-bill-item > button { grid-column: auto; grid-row: auto; }
+/* Calendar items use a single, predictable reading order at every width. */
+.op-calendar-bill-item {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 16px;
+  padding: 20px;
+  background: #f8faf9;
+}
+.op-calendar-bill-item > label:nth-child(n),
+.op-calendar-bill-item > .op-other-bill-item-figures,
+.op-calendar-bill-item > button { grid-column: auto; grid-row: auto; }
+.op-calendar-item-header { grid-column: 1 / -1; order: 0; padding-bottom: 14px; border-bottom: 1px solid #dfe7e3; }
+.op-calendar-item-header > div { display: grid; gap: 4px; }
+.op-calendar-item-header strong { padding: 0; text-align: left; color: #1d3029; font-size: 15px; }
+.op-calendar-item-header span, .op-calendar-pricing-heading span { color: #677972; font-size: 12px; }
+.op-calendar-bill-item > .op-calendar-description { grid-column: span 3; order: 1; }
+.op-calendar-bill-item > .op-calendar-size { order: 1; }
 .op-calendar-bill-item select { width: 100%; height: 40px; padding: 0 10px; border: 1px solid #ccd7d2; border-radius: 6px; background: white; }
-.op-calendar-months { display: grid; gap: 5px; }
-.op-calendar-months > span { color: #53635d; font: 700 12px Futura, "Century Gothic", sans-serif; }
-.op-calendar-month-picker, .op-calendar-month-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.op-calendar-month-picker input { flex: 1; min-width: 150px; }
-.op-calendar-month-picker button, .op-calendar-month-list button { border: 1px solid #ccd7d2; border-radius: 6px; padding: 6px 10px; background: white; color: #31594a; cursor: pointer; }
-.op-calendar-month-list button { display: inline-flex; align-items: center; gap: 5px; }
+.op-calendar-months { grid-column: 1 / -1; order: 2; display: grid; gap: 8px; padding: 16px 0; border-top: 1px solid #e2eae6; border-bottom: 1px solid #e2eae6; }
+.op-calendar-months > span { color: #344d43; font: 700 13px Futura, "Century Gothic", sans-serif; }
+.op-calendar-months small { color: #677972; font-size: 12px; }
+.op-calendar-month-picker, .op-calendar-month-list { display: flex; flex-wrap: wrap; gap: 7px; }
+.op-calendar-month-picker button, .op-calendar-month-list button { min-height: 36px; border: 1px solid #ccd7d2; border-radius: 6px; padding: 7px 12px; background: white; color: #31594a; cursor: pointer; }
+.op-calendar-month-picker button:hover, .op-calendar-month-list button:hover { border-color: #49816c; }
+.op-calendar-month-list button { display: inline-flex; justify-content: center; align-items: center; gap: 5px; min-width: 48px; font-weight: 600; }
 .op-calendar-month-list button[aria-pressed="true"] { background: #1f6a53; border-color: #1f6a53; color: white; }
-.op-calendar-months small { color: #61716b; }
+.op-calendar-pricing-heading { grid-column: 1 / -1; order: 3; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+.op-calendar-pricing-heading strong { padding: 0; text-align: left; color: #344d43; font-size: 13px; }
+.op-calendar-bill-item > .op-calendar-count, .op-calendar-bill-item > .op-calendar-ads,
+.op-calendar-bill-item > .op-calendar-client-rate, .op-calendar-bill-item > .op-calendar-supplier-rate { order: 4; }
+.op-calendar-bill-item > .op-calendar-count input { background: #edf3f0; color: #425a50; }
+.op-calendar-bill-item > .op-other-bill-item-figures { grid-column: 1 / 4; order: 5; padding: 14px 0 0; border-top: 1px solid #dfe7e3; display: flex; flex-direction: row; align-items: baseline; justify-content: flex-start; flex-wrap: wrap; gap: 8px 14px; text-align: left; }
+.op-calendar-bill-item > .op-other-bill-item-figures span { color: #53635d; font-size: 12px; font-weight: 700; }
+.op-calendar-bill-item > .op-other-bill-item-figures strong { min-width: 0; padding: 0; font-size: 18px; }
+.op-calendar-bill-item > button { order: 5; justify-self: end; }
 @media (max-width: 700px) {
+  .op-calendar-bill-item { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px; }
+  .op-calendar-bill-item > .op-calendar-description { grid-column: 1 / -1; }
+  .op-calendar-bill-item > .op-calendar-size { grid-column: 1 / -1; }
+  .op-calendar-bill-item > .op-other-bill-item-figures { grid-column: 1; }
+}
+@media (max-width: 390px) {
   .op-calendar-bill-item { grid-template-columns: 1fr; }
-  .op-calendar-bill-item > label:first-child, .op-calendar-bill-item > .op-calendar-months { grid-column: auto; }
+  .op-calendar-bill-item > .op-calendar-description, .op-calendar-bill-item > .op-calendar-size,
+  .op-calendar-bill-item > .op-other-bill-item-figures { grid-column: 1; }
 }

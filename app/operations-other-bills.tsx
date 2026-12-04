@@ -374,7 +374,8 @@ function OtherBillForm({
         </div>
         {items.map((item, index) => (
           <div className={`op-other-bill-item${category === "Calendar" ? " op-calendar-bill-item" : ""}`} key={item.id}>
-            <label>
+            {category === "Calendar" && <div className="op-calendar-item-header"><div><strong>Calendar item {index + 1}</strong><span>Enter the details and choose the months to bill.</span></div></div>}
+            <label className={category === "Calendar" ? "op-calendar-description" : undefined}>
               <span>Item description</span>
               <input
                 value={item.description}
@@ -386,7 +387,8 @@ function OtherBillForm({
             </label>
             {category === "Calendar" ? <>
               <div className="op-calendar-months">
-                <span>Months — select as many as needed</span>
+                <span>Months</span>
+                <small>Choose one or more months, or use a shortcut.</small>
                 <div className="op-calendar-month-picker">
                   <button type="button" onClick={() => updateItem(index, { months: CALENDAR_MONTHS.slice(0, 6) })}>Jan–Jun</button>
                   <button type="button" onClick={() => updateItem(index, { months: CALENDAR_MONTHS.slice(6) })}>Jul–Dec</button>
@@ -403,13 +405,14 @@ function OtherBillForm({
                 {item.months && <small>{item.months.length ? `Selected: ${item.months.map(calendarMonthLabel).join(", ")}` : "Select at least one month."}</small>}
                 {!item.months && <small>Older bill: {item.quantity} month(s) recorded. Select months to update the selection.</small>}
               </div>
-              <label><span>Calendar size</span><select required value={item.calendarSize ?? ""} onChange={(event) => updateItem(index, { calendarSize: event.target.value as "Short" | "Big" })}>
+              <label className="op-calendar-size"><span>Calendar size</span><select required value={item.calendarSize ?? ""} onChange={(event) => updateItem(index, { calendarSize: event.target.value as "Short" | "Big" })}>
                 <option value="">Select size</option>
                 <option value="Short">Short calendar</option>
                 <option value="Big">Big calendar</option>
               </select></label>
-              <label><span>Months selected</span><input type="number" value={itemQuantity(item)} readOnly /></label>
-              <label><span>Number of ads</span><input type="number" min="1" step="1" required value={item.adCount ?? 1} onChange={(event) => updateItem(index, { adCount: Math.max(1, Number(event.target.value)) })} /></label>
+              <div className="op-calendar-pricing-heading"><strong>Quantity &amp; pricing</strong><span>Rates are per ad, per month.</span></div>
+              <label className="op-calendar-count"><span>Months selected</span><input type="text" value={itemQuantity(item)} readOnly /></label>
+              <label className="op-calendar-ads"><span>Number of ads</span><input type="number" min="1" step="1" required value={item.adCount ?? 1} onChange={(event) => updateItem(index, { adCount: Math.max(1, Number(event.target.value)) })} /></label>
             </> : <>
             <label>
               <span>From date</span>
@@ -450,7 +453,7 @@ function OtherBillForm({
               <input type="number" min="0" step="1" value={item.quantity} onChange={(event) => updateItem(index, { quantity: Math.max(0, Number(event.target.value)) })} />
             </label>
             </>}
-            <label>
+            <label className={category === "Calendar" ? "op-calendar-client-rate" : undefined}>
               <span>{category === "Calendar" ? "Client rate / ad / month" : "Client rate / day or month"}</span>
               <input
                 type="number"
@@ -461,7 +464,7 @@ function OtherBillForm({
                 }
               />
             </label>
-            <label>
+            <label className={category === "Calendar" ? "op-calendar-supplier-rate" : undefined}>
               <span>{category === "Calendar" ? "Supplier rate / ad / month" : "Supplier rate / day or month"}</span>
               <input
                 type="number"
@@ -473,6 +476,7 @@ function OtherBillForm({
               />
             </label>
             <div className="op-other-bill-item-figures">
+              {category === "Calendar" && <span>Item amount</span>}
               <strong>{money(billableQuantity(item) * item.rate)}</strong>
               <small className={billableQuantity(item) * (item.rate - (item.costRate ?? 0)) < 0 ? "op-loss" : "op-profit"}>
                 Profit: {money(billableQuantity(item) * (item.rate - (item.costRate ?? 0)))}
@@ -481,6 +485,7 @@ function OtherBillForm({
             <button
               type="button"
               title="Remove item"
+              aria-label={`Remove item ${index + 1}`}
               onClick={() =>
                 setItems((current) =>
                   current.filter((_, itemIndex) => itemIndex !== index),
