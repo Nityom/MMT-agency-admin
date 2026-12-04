@@ -22,6 +22,7 @@ import {
   FleetStore,
   OtherBill,
   OtherBillCategory,
+  OtherBillItem,
   PaymentMode,
 } from "./fleet-domain";
 import {
@@ -93,7 +94,8 @@ function OtherBillForm({
           .includes(normalizedSearch),
       )
     : store.clients;
-  const [items, setItems] = useState(
+  const [monthInputs, setMonthInputs] = useState<Record<number, string>>({});
+  const [items, setItems] = useState<OtherBillItem[]>(
     (
       bill?.items ?? [
         {
@@ -105,6 +107,8 @@ function OtherBillForm({
           amount: 0,
           costRate: 0,
           costAmount: 0,
+          months: [],
+          adCount: 1,
         },
       ]
     ).map((item) => ({ ...item })),
@@ -116,11 +120,14 @@ function OtherBillForm({
       ),
     );
   const itemQuantity = (item: (typeof items)[number]) =>
+    category === "Calendar" && item.months ? item.months.length :
     item.fromDate && item.toDate && item.toDate >= item.fromDate
       ? inclusiveDays(item.fromDate, item.toDate)
       : item.quantity;
+  const billableQuantity = (item: (typeof items)[number]) =>
+    itemQuantity(item) * (category === "Calendar" ? (item.adCount ?? 1) : 1);
   const subtotal = items.reduce(
-    (sum, item) => sum + itemQuantity(item) * item.rate,
+    (sum, item) => sum + billableQuantity(item) * item.rate,
     0,
   );
   const total = Math.max(0, subtotal - discount);
@@ -128,7 +135,7 @@ function OtherBillForm({
   const currentPaid = (bill?.payments ?? []).reduce((sum, p) => sum + p.amount, 0);
   const remainingBalance = Math.max(0, total - currentPaid - activeLoss);
   const costTotal = items.reduce(
-    (sum, item) => sum + itemQuantity(item) * (item.costRate ?? 0),
+    (sum, item) => sum + billableQuantity(item) * (item.costRate ?? 0),
     0,
   );
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -150,15 +157,17 @@ function OtherBillForm({
       !client ||
       !items.length ||
       items.some((item) => !item.description.trim())
-      || items.some((item) => item.fromDate && item.toDate && item.toDate < item.fromDate)
+      || (category !== "Calendar" && items.some((item) => item.fromDate && item.toDate && item.toDate < item.fromDate))
+      || (category === "Calendar" && items.some((item) => item.months && item.months.length === 0))
     )
       return;
     const savedItems = items.map((item, index) => ({
       ...item,
       id: index + 1,
       quantity: itemQuantity(item),
-      amount: itemQuantity(item) * item.rate,
-      costAmount: itemQuantity(item) * (item.costRate ?? 0),
+      ...(category === "Calendar" ? { fromDate: undefined, toDate: undefined, publishingDate: undefined } : {}),
+      amount: billableQuantity(item) * item.rate,
+      costAmount: billableQuantity(item) * (item.costRate ?? 0),
     }));
     let cleanPayments = [...(bill?.payments ?? [])];
     const rawPaid = cleanPayments.reduce((sum, p) => sum + p.amount, 0);
@@ -346,6 +355,8 @@ function OtherBillForm({
                   amount: 0,
                   costRate: 0,
                   costAmount: 0,
+                  months: [],
+                  adCount: 1,
                 },
               ])
             }
@@ -355,7 +366,7 @@ function OtherBillForm({
           </Button>
         </div>
         {items.map((item, index) => (
-          <div className="op-other-bill-item" key={item.id}>
+          <div className={`op-other-bill-item${category === "Calendar" ? " op-calendar-bill-item" : ""}`} key={item.id}>
             <label>
               <span>Item description</span>
               <input
@@ -366,6 +377,33 @@ function OtherBillForm({
                 required
               />
             </label>
+            {category === "Calendar" ? <>
+              <div className="op-calendar-months">
+                <span>Months</span>
+                <div className="op-calendar-month-picker">
+                  <input aria-label="Month to add" type="month" value={monthInputs[item.id] ?? ""} onChange={(event) => setMonthInputs((current) => ({ ...current, [item.id]: event.target.value }))} />
+                  <button type="button" onClick={() => {
+                    const month = monthInputs[item.id];
+                    if (month && !(item.months ?? []).includes(month)) updateItem(index, { months: [...(item.months ?? []), month].sort() });
+                    setMonthInputs((current) => ({ ...current, [item.id]: "" }));
+                  }}>Add month</button>
+                </div>
+                <div className="op-calendar-month-list">
+                  {(item.months ?? []).map((month) => <button type="button" key={month} onClick={() => updateItem(index, { months: (item.months ?? []).filter((value) => value !== month) })} aria-label={`Remove ${month}`}>
+                    {new Date(`${month}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" })} <X size={14} />
+                  </button>)}
+                  {item.months?.length === 0 && <small>Select at least one month.</small>}
+                  {!item.months && <small>Older bill: {item.quantity} month(s) recorded. Add months to update the selection.</small>}
+                </div>
+              </div>
+              <label><span>Calendar size</span><select required value={item.calendarSize ?? ""} onChange={(event) => updateItem(index, { calendarSize: event.target.value as "Short" | "Big" })}>
+                <option value="">Select size</option>
+                <option value="Short">Short calendar</option>
+                <option value="Big">Big calendar</option>
+              </select></label>
+              <label><span>Months selected</span><input type="number" value={itemQuantity(item)} readOnly /></label>
+              <label><span>Number of ads</span><input type="number" min="1" step="1" required value={item.adCount ?? 1} onChange={(event) => updateItem(index, { adCount: Math.max(1, Number(event.target.value)) })} /></label>
+            </> : <>
             <label>
               <span>From date</span>
               <input
@@ -404,8 +442,9 @@ function OtherBillForm({
               <span>Days / months (optional)</span>
               <input type="number" min="0" step="1" value={item.quantity} onChange={(event) => updateItem(index, { quantity: Math.max(0, Number(event.target.value)) })} />
             </label>
+            </>}
             <label>
-              <span>Client rate / day or month</span>
+              <span>{category === "Calendar" ? "Client rate / ad / month" : "Client rate / day or month"}</span>
               <input
                 type="number"
                 min="0"
@@ -416,7 +455,7 @@ function OtherBillForm({
               />
             </label>
             <label>
-              <span>Supplier rate / day or month</span>
+              <span>{category === "Calendar" ? "Supplier rate / ad / month" : "Supplier rate / day or month"}</span>
               <input
                 type="number"
                 min="0"
@@ -427,9 +466,9 @@ function OtherBillForm({
               />
             </label>
             <div className="op-other-bill-item-figures">
-              <strong>{money(itemQuantity(item) * item.rate)}</strong>
-              <small className={itemQuantity(item) * (item.rate - (item.costRate ?? 0)) < 0 ? "op-loss" : "op-profit"}>
-                Profit: {money(itemQuantity(item) * (item.rate - (item.costRate ?? 0)))}
+              <strong>{money(billableQuantity(item) * item.rate)}</strong>
+              <small className={billableQuantity(item) * (item.rate - (item.costRate ?? 0)) < 0 ? "op-loss" : "op-profit"}>
+                Profit: {money(billableQuantity(item) * (item.rate - (item.costRate ?? 0)))}
               </small>
             </div>
             <button
@@ -823,16 +862,16 @@ function OtherBillPrint({
             <thead>
               <tr>
                 <th>Item</th>
-                <th>Days / months</th>
-                <th>Rate / day or month</th>
+                <th>{bill.category === "Calendar" ? "Months / ads" : "Days / months"}</th>
+                <th>{bill.category === "Calendar" ? "Rate / ad / month" : "Rate / day or month"}</th>
                 <th>Amount</th>
               </tr>
             </thead>
             <tbody>
               {bill.items.map((item) => (
                 <tr key={item.id}>
-                  <td>{item.description}{item.fromDate && item.toDate && <><br />{fmt(item.fromDate)} to {fmt(item.toDate)}</>}{item.publishingDate && <><br />Publishing: {fmt(item.publishingDate)}</>}</td>
-                  <td>{item.quantity}</td>
+                  <td>{item.description}{bill.category === "Calendar" && item.calendarSize && <><br />{item.calendarSize} calendar</>}{bill.category === "Calendar" && item.months?.length ? <><br />{item.months.map((month) => new Date(`${month}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" })).join(", ")}</> : null}{item.fromDate && item.toDate && <><br />{fmt(item.fromDate)} to {fmt(item.toDate)}</>}{item.publishingDate && <><br />Publishing: {fmt(item.publishingDate)}</>}</td>
+                  <td>{item.quantity}{bill.category === "Calendar" && item.months ? ` / ${item.adCount ?? 1} ads` : ""}</td>
                   <td>{money(item.rate)}</td>
                   <td>{money(item.amount)}</td>
                 </tr>

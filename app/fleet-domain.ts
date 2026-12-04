@@ -314,6 +314,9 @@ export type OtherBillItem = {
   fromDate?: ISODate;
   toDate?: ISODate;
   publishingDate?: ISODate;
+  months?: string[];
+  adCount?: number;
+  calendarSize?: "Short" | "Big";
 };
 
 export type OtherBill = {
