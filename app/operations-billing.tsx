@@ -22,6 +22,7 @@ import {
 import { Button, FormField, Modal } from "./operations-components";
 import { InvoiceHeader } from "./invoice-header";
 import { PageHead } from "./operations-reports";
+import { QuotationFacilityDetails, QuotationInclusionFields, quotationInclusionFacilities } from "./quotation-facilities";
 import {
   amount,
   billBalance,
@@ -1330,17 +1331,19 @@ export function QuotationComposer({
   preview: (quotation: Bill) => void;
 }) {
   const [clientId, setClientId] = useState(store.clients[0]?.id ?? 0);
-  const [quotationDate, setQuotationDate] = useState(isoToday());
+  const [quotationDate, setQuotationDate] = useState(isoToday);
+  const [inclusions, setInclusions] = useState(() => quotationInclusionFacilities());
   const newLine = (vehicleId = store.vehicles[0]?.id ?? 0): BillLineDraft => {
     const vehicle = store.vehicles.find((item) => item.id === vehicleId);
+    const date = isoToday();
     return {
       vehicleId,
       label: vehicle
         ? `${vehicle.number} · ${vehicle.type}`
         : "Campaign vehicle",
       quantity: 1,
-      startDate: quotationDate,
-      endDate: quotationDate,
+      startDate: date,
+      endDate: date,
       advertisementDays: 1,
       offDays: 0,
       dailyRate: 0,
@@ -1377,7 +1380,7 @@ export function QuotationComposer({
   const total = calculateBillTotal(finalLines, finalCharges);
   const submit = () => {
     const client = store.clients.find((item) => item.id === clientId);
-    if (!client || !lines.length) return;
+    if (!client || !lines.length || !quotationDate) return;
     preview({
       id: 0,
       number: nextBillNumber(store.bills, store.nextBillNumber),
@@ -1392,6 +1395,7 @@ export function QuotationComposer({
       },
       vehicleLines: finalLines,
       charges: finalCharges,
+      facilities: inclusions,
       advanceReceived: 0,
       paymentMode: "Cash",
       payments: [],
@@ -1627,6 +1631,10 @@ export function QuotationComposer({
             </button>
           </div>
         ))}
+        <div className="op-section-title"><h2>Facilities</h2></div>
+        <div className="op-form-grid">
+          <QuotationInclusionFields facilities={inclusions} onChange={setInclusions} />
+        </div>
         <div className="op-bill-total op-quotation-total">
           <p>
             <span>Quotation total</span>
@@ -1638,7 +1646,7 @@ export function QuotationComposer({
           <Button secondary onClick={cancel}>
             Cancel
           </Button>
-          <Button onClick={submit}>
+          <Button onClick={submit} disabled={!quotationDate}>
             <FileText size={17} />
             Preview quotation
           </Button>
@@ -2975,7 +2983,6 @@ export function Invoice({
   generateReceipt?: (payment?: Bill["payments"][number] | null) => void;
 }) {
   const balance = billBalance(bill);
-  const selectedFacilities = (bill.facilities ?? []).filter((facility) => facility.selected);
   return (
     <div className="invoice-backdrop">
       <div className="invoice-dialog">
@@ -3240,15 +3247,7 @@ export function Invoice({
               {quotation ? (
                 <>
                   <h3>Facilities</h3>
-                  {selectedFacilities.length > 0 ? (
-                    selectedFacilities.map((facility) => (
-                      <p key={facility.name}>
-                        <b>{facility.name}:</b> {facility.fromTime} to {facility.toTime}
-                      </p>
-                    ))
-                  ) : (
-                    <p>No additional facilities selected.</p>
-                  )}
+                  <QuotationFacilityDetails facilities={bill.facilities} />
                 </>
               ) : (
                 <>
@@ -3305,6 +3304,8 @@ export function CampaignQuotation({
   store: FleetStore;
   close: () => void;
 }) {
+  const [quotationDate, setQuotationDate] = useState(isoToday);
+  const [inclusions, setInclusions] = useState(() => quotationInclusionFacilities());
   const vehicleLines = bookingVehicleLines(
     store,
     booking,
@@ -3327,11 +3328,23 @@ export function CampaignQuotation({
             <X size={17} />
             Close
           </Button>
-          <Button onClick={() => window.print()}>
+          <Button onClick={() => window.print()} disabled={!quotationDate}>
             <Printer size={17} />
             Print quotation
           </Button>
         </div>
+        <section className="op-form-grid op-campaign-quotation-fields">
+          <label className="op-field">
+            <span>Quotation date</span>
+            <input
+              type="date"
+              value={quotationDate}
+              onChange={(event) => setQuotationDate(event.target.value)}
+              required
+            />
+          </label>
+          <QuotationInclusionFields facilities={inclusions} onChange={setInclusions} />
+        </section>
         <article className="invoice-sheet op-invoice op-quotation">
           <InvoiceHeader
             title="QUOTATION"
@@ -3343,7 +3356,7 @@ export function CampaignQuotation({
               <b>Quotation No:</b> QTN-{String(booking.id).padStart(4, "0")}
             </p>
             <p>
-              <b>Quotation Date:</b> {fmt(isoToday())}
+              <b>Quotation Date:</b> {fmt(quotationDate)}
             </p>
             <p className="invoice-bill-to">
               <b>Quotation To:</b> {booking.client.firmName}
@@ -3425,15 +3438,12 @@ export function CampaignQuotation({
           <footer className="invoice-footer">
             <div>
               <h3>Facilities</h3>
-              {booking.facilities.length > 0 ? (
-                booking.facilities.map((facility) => (
-                  <p key={facility.id}>
-                    <b>{facility.category}:</b> {facility.description || "Included"}
-                  </p>
-                ))
-              ) : (
-                <p>No additional facilities selected.</p>
-              )}
+              <QuotationFacilityDetails facilities={inclusions} />
+              {booking.facilities.map((facility) => (
+                <p key={facility.id}>
+                  <b>{facility.category}:</b> {facility.description || "Included"}
+                </p>
+              ))}
             </div>
             <div className="invoice-signature">
               <p>For {store.company.name}</p>

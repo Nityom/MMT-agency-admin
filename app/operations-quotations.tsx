@@ -40,26 +40,17 @@ import {
   money,
   nextId,
 } from "./operations-utils";
+import { QuotationInclusionFields, quotationInclusionFacilities } from "./quotation-facilities";
 
 type QuotationLineDraft = Omit<BillVehicleLine, "id" | "driverNames" | "bookedDays">;
 type ChargeDraft = Omit<BillCharge, "id" | "amount">;
 
-const quotationFacilityNames = [
+const timedFacilityNames = [
   "GPS system",
   "Lunch time",
   "Sound system",
   "Light system",
-  "Pamphlet distribution",
-  "E-rickshaw including electric charging",
 ] as const;
-
-const defaultQuotationFacilities = (): QuotationFacility[] =>
-  quotationFacilityNames.map((name) => ({
-    name,
-    selected: false,
-    fromTime: "",
-    toTime: "",
-  }));
 
 export function QuotationEditorModal({
   store,
@@ -92,10 +83,13 @@ export function QuotationEditorModal({
     quotation?.client?.email || ""
   );
 
-  const [quotationStartDate, setQuotationStartDate] = useState(
-    quotation?.vehicleLines[0]?.startDate || quotation?.quotationDate || ""
+  const [quotationDate, setQuotationDate] = useState(
+    () => quotation?.quotationDate || isoToday()
   );
-  const [quotationEndDate, setQuotationEndDate] = useState(
+  const [campaignStartDate, setCampaignStartDate] = useState(
+    quotation?.vehicleLines[0]?.startDate || ""
+  );
+  const [campaignEndDate, setCampaignEndDate] = useState(
     quotation?.vehicleLines[0]?.endDate || ""
   );
 
@@ -122,11 +116,11 @@ export function QuotationEditorModal({
     vehicleId: 0,
     label: "Rickshaw",
     quantity: 1,
-    startDate: quotationStartDate || "",
-    endDate: quotationEndDate || "",
+    startDate: campaignStartDate,
+    endDate: campaignEndDate,
     advertisementDays:
-      quotationStartDate && quotationEndDate && quotationStartDate <= quotationEndDate
-        ? inclusiveDays(quotationStartDate, quotationEndDate)
+      campaignStartDate && campaignEndDate && campaignStartDate <= campaignEndDate
+        ? inclusiveDays(campaignStartDate, campaignEndDate)
         : 0,
     offDays: 0,
     dailyRate: 0,
@@ -145,11 +139,12 @@ export function QuotationEditorModal({
   );
   const [facilities, setFacilities] = useState<QuotationFacility[]>(() => {
     const saved = quotation?.facilities || [];
-    return defaultQuotationFacilities().map((facility) => ({
-      ...facility,
-      ...saved.find((item) => item.name === facility.name),
-    }));
+    return timedFacilityNames.map((name) =>
+      saved.find((facility) => facility.name === name) ??
+      { name, selected: false, fromTime: "", toTime: "" }
+    );
   });
+  const [inclusions, setInclusions] = useState(() => quotationInclusionFacilities(quotation?.facilities));
 
   const updateLine = (index: number, patch: Partial<QuotationLineDraft>) =>
     setLines((current) =>
@@ -162,8 +157,8 @@ export function QuotationEditorModal({
     );
 
   const finalLines: BillVehicleLine[] = lines.map((line, index) => {
-    const sDate = line.startDate || quotationStartDate || isoToday();
-    const eDate = line.endDate || quotationEndDate || addDays(sDate, 30);
+    const sDate = line.startDate || campaignStartDate || isoToday();
+    const eDate = line.endDate || campaignEndDate || addDays(sDate, 30);
     const bookedDays =
       sDate <= eDate
         ? inclusiveDays(sDate, eDate)
@@ -200,13 +195,13 @@ export function QuotationEditorModal({
     save({
       id: quotation?.id || nextId(store.quotations || []),
       number: quotation?.number || nextQuotationNumber(store.quotations, store.nextQuotationNumber || 1),
-      quotationDate: quotationStartDate,
+      quotationDate,
       validUntil: validUntil || undefined,
       clientId: clientId || 0,
       client: clientDetails,
       vehicleLines: finalLines,
       charges: finalCharges,
-      facilities,
+      facilities: [...facilities, ...inclusions],
       total,
       status,
       campaignBookingId: quotation?.campaignBookingId,
@@ -329,16 +324,26 @@ export function QuotationEditorModal({
 
         <div className="op-form-grid">
           <label className="op-field">
-            <span>Tentative start date</span>
+            <span>Quotation date</span>
+            <input
+              name="quotationDate"
+              type="date"
+              value={quotationDate}
+              onChange={(e) => setQuotationDate(e.target.value)}
+              required
+            />
+          </label>
+          <label className="op-field">
+            <span>Tentative campaign start date</span>
             <input
               name="startDate"
               type="date"
-              value={quotationStartDate}
+              value={campaignStartDate}
               onChange={(e) => {
                 const nextDate = e.target.value;
                 setLines((curr) =>
                   curr.map((l) =>
-                    !l.startDate || l.startDate === quotationStartDate
+                    !l.startDate || l.startDate === campaignStartDate
                       ? {
                           ...l,
                           startDate: nextDate,
@@ -350,21 +355,21 @@ export function QuotationEditorModal({
                       : l
                   )
                 );
-                setQuotationStartDate(nextDate);
+                setCampaignStartDate(nextDate);
               }}
             />
           </label>
           <label className="op-field">
-            <span>Tentative end date</span>
+            <span>Tentative campaign end date</span>
             <input
               name="endDate"
               type="date"
-              value={quotationEndDate}
+              value={campaignEndDate}
               onChange={(e) => {
                 const nextDate = e.target.value;
                 setLines((curr) =>
                   curr.map((l) =>
-                    !l.endDate || l.endDate === quotationEndDate
+                    !l.endDate || l.endDate === campaignEndDate
                       ? {
                           ...l,
                           endDate: nextDate,
@@ -376,7 +381,7 @@ export function QuotationEditorModal({
                       : l
                   )
                 );
-                setQuotationEndDate(nextDate);
+                setCampaignEndDate(nextDate);
               }}
             />
           </label>
@@ -576,7 +581,9 @@ export function QuotationEditorModal({
         <section className="op-quotation-facilities">
           <div className="op-section-title">
             <h2>Facilities</h2>
-            <span>Select the facilities to include and enter their timings.</span>
+          </div>
+          <div className="op-form-grid">
+            <QuotationInclusionFields facilities={inclusions} onChange={setInclusions} />
           </div>
           <div className="op-quotation-facility-list">
             {facilities.map((facility, index) => (

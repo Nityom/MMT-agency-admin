@@ -563,6 +563,7 @@ button, input, select { font: inherit; letter-spacing: 0; }
 .op-campaign-with-quotation > article > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .op-campaign-with-quotation > article > footer, .op-campaign-quotation-action { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .op-campaign-quotation-action { padding: 12px 20px; border-top: 1px solid #e5ebe8; background: #f7faf8; }
+.op-form-grid.op-campaign-quotation-fields { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); padding: 12px; margin-bottom: 10px; background: white; border-radius: 8px; }
 .op-period-list { margin-bottom: 18px; display: grid; gap: 8px; }.op-period-list > div { min-height: 56px; padding: 10px 14px; border: 1px solid #e0e7e3; border-radius: 7px; display: grid; grid-template-columns: 140px minmax(180px, 1.4fr) minmax(140px, 1.1fr) auto; align-items: center; gap: 4px 14px; background: #f8faf8; }.op-period-list b { font-size: 14px; color: #172a24; }.op-period-list span { font-size: 13px; color: #3b4e47; }.op-period-list strong { text-align: right; font-size: 15px; color: #1a634f; font-weight: 700; }.op-period-list small { grid-column: 1 / -1; color: #687670; font-size: 12px; }
 .op-pay-date { min-height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 7px; color: #687670; }.op-pay-date b { margin-left: 7px; color: #1f5f4d; }
 .op-payroll-status { width: 105px; height: 38px; padding: 0 9px; border: 1px solid #d5deda; border-radius: 6px; color: #87570f; background: #fff0ca; font-weight: 700; }.op-payroll-status.paid { border-color: #9fc7b8; color: #245d4c; background: #e3f1eb; }
@@ -1982,6 +1983,7 @@ button, input, select { font: inherit; letter-spacing: 0; }
   .op-metrics,
   .op-toast,
   .invoice-toolbar,
+  .op-campaign-quotation-fields,
   .op-page-head,
   .op-attendance-save-bottom,
   .op-attendance-save-top,

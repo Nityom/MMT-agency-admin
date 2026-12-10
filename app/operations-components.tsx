@@ -126,9 +126,9 @@ export function PaymentReceiptModal({
   );
 }
 
-export function Button({ children, onClick, secondary = false, type = "button", className, style, title }: { children: React.ReactNode; onClick?: () => void; secondary?: boolean; type?: "button" | "submit"; className?: string; style?: React.CSSProperties; title?: string }) {
+export function Button({ children, onClick, secondary = false, type = "button", className, style, title, disabled }: { children: React.ReactNode; onClick?: () => void; secondary?: boolean; type?: "button" | "submit"; className?: string; style?: React.CSSProperties; title?: string; disabled?: boolean }) {
   const baseClass = secondary ? "op-button secondary" : "op-button";
-  return <button type={type} className={className ? `${baseClass} ${className}` : baseClass} onClick={onClick} style={style} title={title}>{children}</button>;
+  return <button type={type} className={className ? `${baseClass} ${className}` : baseClass} onClick={onClick} style={style} title={title} disabled={disabled}>{children}</button>;
 }
 
 export function AttendanceCalendar<T extends string | number>({ selected, attendance, employeeIds, employeeIdsForDate, onSelect }: { selected: string; attendance: Record<string, Record<T, boolean>>; employeeIds: T[]; employeeIdsForDate?: (date: string) => T[]; onSelect: (date: string) => void }) {
