@@ -403,7 +403,7 @@ export type BusinessExpense = {
   sizeWidth?: number;
   sizeHeight?: number;
   sizeCount?: number;
-  sizeEntries?: { width: number; height: number; count: number }[];
+  sizeEntries?: { width: number; height: number; count: number; rate?: number }[];
   supplierRate?: number;
   supplierCalcMode?: ExpenseCalcMode;
   discount?: number;

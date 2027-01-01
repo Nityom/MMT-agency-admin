@@ -594,10 +594,11 @@ button, input, select { font: inherit; letter-spacing: 0; }
 .op-size-list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .op-size-list-head span { color: #354740; font-size: 13px; font-weight: 700; }
 .op-size-list-head .op-button { min-height: 36px; padding: 0 12px; font-size: 13px; }
-.op-size-row { display: grid; grid-template-columns: minmax(190px, 1.5fr) minmax(110px, .7fr) 86px auto; align-items: end; gap: 10px; }
-.op-size-sqft-pill { height: 45px; padding: 0 10px; border: 1px solid #cfe0d8; border-radius: 6px; display: grid; place-content: center; text-align: center; background: #edf6f2; }
+.op-size-row { display: grid; grid-template-columns: minmax(175px, 1.4fr) minmax(95px, .65fr) minmax(95px, .65fr) 96px auto; align-items: end; gap: 10px; }
+.op-size-sqft-pill { min-height: 45px; padding: 3px 10px; border: 1px solid #cfe0d8; border-radius: 6px; display: grid; place-content: center; text-align: center; background: #edf6f2; }
 .op-size-sqft-pill span { color: #567368; font-size: 10px; font-weight: 700; text-transform: uppercase; }
 .op-size-sqft-pill b { color: #195744; font-size: 14px; font-variant-numeric: tabular-nums lining-nums; }
+.op-size-sqft-pill small { color: #36594c; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums lining-nums; }
 @media (max-width: 620px) {
   .op-size-row { grid-template-columns: 1fr 1fr; }
   .op-size-row > .op-field:first-child { grid-column: 1 / -1; }

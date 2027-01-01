@@ -703,16 +703,18 @@ export function SupplierCardsView({
                         {expense.campaignId ? " · Campaign linked" : ""} ·{" "}
                         {expense.sizeEntries && expense.sizeEntries.length > 0
                           ? `${expense.sizeEntries
-                              .map((entry) => `${entry.width}×${entry.height} ft${entry.count > 1 ? ` × ${entry.count}` : ""}`)
+                              .map((entry) => `${entry.width}×${entry.height} ft${entry.count > 1 ? ` × ${entry.count}` : ""}${entry.rate !== undefined ? ` @ ${money(entry.rate)}` : ""}`)
                               .join(" + ")} (${expense.quantity || 0} sq ft)`
                           : expense.sizeWidth && expense.sizeHeight
                             ? `${expense.sizeWidth}×${expense.sizeHeight} ft${(expense.sizeCount ?? 1) > 1 ? ` × ${expense.sizeCount}` : ""} (${expense.quantity || 0} sq ft)`
                             : `${expense.quantity || 0} ${expense.unit || "units"}`}
-                        {expense.supplierCalcMode === "per_1000"
-                          ? ` @ ${money(expense.supplierRate ?? expense.amount)} / 1,000`
-                          : expense.supplierCalcMode === "total"
-                            ? ` · Total ${money(expense.supplierRate ?? expense.amount)}`
-                            : ` × ${money(expense.supplierRate ?? expense.amount)}`}
+                        {expense.sizeEntries?.some((entry) => entry.rate !== undefined)
+                          ? ""
+                          : expense.supplierCalcMode === "per_1000"
+                            ? ` @ ${money(expense.supplierRate ?? expense.amount)} / 1,000`
+                            : expense.supplierCalcMode === "total"
+                              ? ` · Total ${money(expense.supplierRate ?? expense.amount)}`
+                              : ` × ${money(expense.supplierRate ?? expense.amount)}`}
                         {expense.discount ? ` · Disc: ${money(expense.discount)}` : ""}
                       </small>
                     </span>

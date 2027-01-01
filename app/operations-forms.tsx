@@ -1144,6 +1144,7 @@ type MaintenanceSizeEntry = {
   width: number;
   height: number;
   count: number;
+  rate?: number;
 };
 
 type MaintenanceDraftItem = {
@@ -1252,6 +1253,7 @@ export function MaintenanceEntryForm({
               width: entry.width,
               height: entry.height,
               count: entry.count || 1,
+              ...(entry.rate !== undefined ? { rate: entry.rate } : {}),
             }))
           : [
               {
@@ -1319,11 +1321,22 @@ export function MaintenanceEntryForm({
   };
 
   const computeRow = (item: MaintenanceDraftItem) => {
-    const grossAmount = calculateByMode(item.quantity, item.supplierRate, item.supplierCalcMode);
+    const hasCustomSizeRates =
+      item.qtyInputMode === "size" &&
+      item.supplierCalcMode === "per_unit" &&
+      item.sizeEntries.some((entry) => entry.rate !== undefined);
+    const grossAmount = hasCustomSizeRates
+      ? roundCurrency(
+          item.sizeEntries.reduce((sum, entry) => {
+            const sqFt = entry.width > 0 && entry.height > 0 ? entry.width * entry.height * (entry.count || 1) : 0;
+            return sum + sqFt * (entry.rate ?? item.supplierRate);
+          }, 0),
+        )
+      : calculateByMode(item.quantity, item.supplierRate, item.supplierCalcMode);
     const netAmount = Math.max(0, roundCurrency(grossAmount - item.discount));
     const clientBillingAmount = calculateByMode(item.quantity, item.clientRate, item.clientCalcMode);
     const profit = clientBillingAmount > 0 ? roundCurrency(clientBillingAmount - netAmount) : 0;
-    return { grossAmount, netAmount, clientBillingAmount, profit };
+    return { grossAmount, netAmount, clientBillingAmount, profit, hasCustomSizeRates };
   };
 
   const totals = items.reduce(
@@ -1375,6 +1388,7 @@ export function MaintenanceEntryForm({
                   width: entry.width,
                   height: entry.height,
                   count: entry.count || 1,
+                  ...(entry.rate !== undefined ? { rate: entry.rate } : {}),
                 }));
               if (!validEntries.length) return {};
               return {
@@ -1830,9 +1844,27 @@ export function MaintenanceEntryForm({
                               }
                             />
                           </label>
+                          <label className="op-field">
+                            <span>Rate / sq ft</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={sizeEntry.rate ?? ""}
+                              placeholder={item.supplierRate ? String(item.supplierRate) : "Default"}
+                              onChange={(event) =>
+                                updateSizeEntry({
+                                  rate: event.target.value === "" ? undefined : Math.max(0, Number(event.target.value)),
+                                })
+                              }
+                            />
+                          </label>
                           <div className="op-size-sqft-pill">
                             <span>Sq ft</span>
                             <b>{entrySqFt.toLocaleString("en-IN")}</b>
+                            {entrySqFt > 0 && item.supplierCalcMode === "per_unit" && (sizeEntry.rate ?? item.supplierRate) > 0 && (
+                              <small>{money(roundCurrency(entrySqFt * (sizeEntry.rate ?? item.supplierRate)))}</small>
+                            )}
                           </div>
                           {item.sizeEntries.length > 1 && (
                             <button
@@ -1889,7 +1921,16 @@ export function MaintenanceEntryForm({
           <small>
             {items.length > 1
               ? `${items.length} bills combined`
-              : items[0]?.supplierCalcMode === "per_1000"
+              : items[0] && computeRow(items[0]).hasCustomSizeRates
+                ? `${items[0].sizeEntries
+                    .filter((entry) => entry.width > 0 && entry.height > 0)
+                    .map((entry) => {
+                      const sqFt = roundCurrency(entry.width * entry.height * (entry.count || 1));
+                      const rate = entry.rate ?? items[0].supplierRate;
+                      return `${sqFt}×${money(rate)}`;
+                    })
+                    .join(" + ")}${items[0].discount > 0 ? ` − ${money(items[0].discount)} discount` : ""}`
+                : items[0]?.supplierCalcMode === "per_1000"
                 ? items[0].quantity > 0
                   ? `(${items[0].quantity.toLocaleString("en-IN")} ÷ 1,000) × ${money(items[0].supplierRate)}${items[0].discount > 0 ? ` − ${money(items[0].discount)} discount` : ""}`
                   : "Enter quantity to calculate at rate per 1,000"
