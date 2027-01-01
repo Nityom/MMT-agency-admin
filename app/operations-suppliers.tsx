@@ -292,7 +292,7 @@ export function SupplierCardsView({
   const [editingCharge, setEditingCharge] = useState<FleetStore["businessExpenses"][number] | null>(null);
   const [paymentSupplier, setPaymentSupplier] = useState<string | null>(null);
   const [printSupplier, setPrintSupplier] = useState<string | null>(null);
-  const [collapsedSuppliers, setCollapsedSuppliers] = useState<Set<string>>(() => new Set());
+  const [expandedSuppliers, setExpandedSuppliers] = useState<Set<string>>(() => new Set());
   const [receiptModal, setReceiptModal] = useState<{ paidTo: string; description?: string; category?: string; payment: { id?: number; date: string; amount: number; mode?: PaymentMode; reference?: string; note?: string } } | null>(null);
 
   const categories = new Set<BusinessExpenseCategory>(["Printing", "Pasting", "Recording", "Purchase", "Labour charges"]);
@@ -352,10 +352,10 @@ export function SupplierCardsView({
   const totalPaid = profiles.reduce((sum, profile) => sum + profile.paid, 0);
   const totalPeriodRecords = profiles.reduce((sum, profile) => sum + profile.records.length, 0);
   const supplierKey = (supplierName: string) => supplierName.trim().toLowerCase();
-  const allCollapsed = profiles.length > 0 && profiles.every((profile) => collapsedSuppliers.has(supplierKey(profile.supplierName)));
+  const allCollapsed = profiles.length > 0 && profiles.every((profile) => !expandedSuppliers.has(supplierKey(profile.supplierName)));
   const toggleSupplier = (supplierName: string) => {
     const key = supplierKey(supplierName);
-    setCollapsedSuppliers((current) => {
+    setExpandedSuppliers((current) => {
       const next = new Set(current);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -364,19 +364,19 @@ export function SupplierCardsView({
   };
   const expandSupplier = (supplierName: string) => {
     const key = supplierKey(supplierName);
-    setCollapsedSuppliers((current) => {
-      if (!current.has(key)) return current;
+    setExpandedSuppliers((current) => {
+      if (current.has(key)) return current;
       const next = new Set(current);
-      next.delete(key);
+      next.add(key);
       return next;
     });
   };
   const toggleAllSuppliers = () => {
     if (allCollapsed) {
-      setCollapsedSuppliers(new Set());
+      setExpandedSuppliers(new Set(profiles.map((profile) => supplierKey(profile.supplierName))));
       return;
     }
-    setCollapsedSuppliers(new Set(profiles.map((profile) => supplierKey(profile.supplierName))));
+    setExpandedSuppliers(new Set());
   };
 
   const saveProfile = (name: string, phone?: string, address?: string) => {
@@ -553,7 +553,7 @@ export function SupplierCardsView({
       <section className="op-supplier-profiles">
         {profiles.length ? (
           profiles.map((profile, index) => {
-            const isCollapsed = collapsedSuppliers.has(supplierKey(profile.supplierName));
+            const isCollapsed = !expandedSuppliers.has(supplierKey(profile.supplierName));
             const transactionsId = `supplier-transactions-${profile.supplierName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${index}`;
             return (
             <article className="op-supplier-profile" key={profile.supplierName}>

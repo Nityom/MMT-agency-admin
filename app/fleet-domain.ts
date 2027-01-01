@@ -6,7 +6,7 @@ export type VehicleStatus = "Running" | "Maintenance" | "Inactive";
 export type BillStatus = "Paid" | "Pending" | "Overdue";
 export type PaymentMode = "Cash" | "Cheque" | "UPI" | "RTGS" | "NEFT";
 export type ExpenseTreatment = "Business cost" | "Employee reimbursement" | "Employee deduction";
-export type ClientCategory = "Rickshaw" | "E-rickshaw" | "Paper" | "Social media" | "Calendar" | "Other";
+export type ClientCategory = "Rickshaw" | "E-rickshaw" | "Paper" | "Social media" | "Calendar" | "Pamphlet" | "Other";
 
 export type Employee = {
   id: number;
