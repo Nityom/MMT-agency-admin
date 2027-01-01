@@ -2,7 +2,7 @@ import {
   Banknote, Check, ChevronDown, Pencil, Plus, Printer, ReceiptText, Search, Trash2, UserRound, WalletCards, X
 } from "lucide-react";
 import Image from "next/image";
-import { FormEvent, useState } from "react";
+import React, { FormEvent, useState } from "react";
 import { BusinessExpenseCategory, FleetStore, PaymentMode } from "./fleet-domain";
 import { Button, FormField, FormSelect, MaintenancePaymentReceiptModal, Modal } from "./operations-components";
 import { InvoiceHeader } from "./invoice-header";
@@ -151,6 +151,207 @@ export function SupplierLedgerPrint({ store, supplierName, records, payments, cl
   const clientAmount = records.reduce((sum, expense) => sum + expenseClientBilling(expense), 0);
   const balance = charges - paid;
   return <div className="invoice-backdrop"><div className="invoice-dialog op-plain-ledger-dialog"><div className="invoice-toolbar"><Button secondary onClick={close}><X size={17}/>Close</Button><Button onClick={() => window.print()}><Printer size={17}/>Print / PDF</Button></div><article className="op-supplier-ledger-sheet"><header><div><h1>{supplierName}</h1>{(supplierInfo?.phone || supplierInfo?.address) && <p style={{ margin: "2px 0 4px", fontSize: "13px", color: "#475569" }}>{[supplierInfo.phone ? `Phone: ${supplierInfo.phone}` : "", supplierInfo.address ? `Address: ${supplierInfo.address}` : ""].filter(Boolean).join(" · ")}</p>}<p>Supplier ledger · {fmt(isoToday())}</p></div><strong>{money(balance)}<small>{balance < 0 ? "Advance credit" : "Amount payable"}</small></strong></header><table className="op-supplier-ledger-table op-supplier-ledger-summary"><thead><tr><th>Supplier charges</th><th>Bulk paid</th><th>Client amount</th><th>Balance</th></tr></thead><tbody><tr><td>{money(charges)}</td><td>{money(paid)}</td><td>{money(clientAmount)}</td><td>{money(balance)}</td></tr></tbody></table><table className="op-supplier-ledger-table"><thead><tr><th>Date</th><th>Record</th><th>Client / details</th><th>Quantity</th><th>Charge</th><th>Bulk paid</th></tr></thead><tbody>{records.map((expense) => <tr key={`charge-${expense.id}`}><td>{fmt(expense.date)}</td><td><b>{expense.category === "Printing" ? "Banner printing" : expense.category}</b><br/>{expense.description}</td><td>{expense.clientName || "No client"}{expense.campaignId ? " · Campaign linked" : ""}</td><td>{expense.quantity || 0} {expense.unit || "units"}</td><td>{money(expense.amount)}</td><td>—</td></tr>)}{payments.map((payment) => <tr className="is-payment" key={`payment-${payment.id}`}><td>{fmt(payment.date)}</td><td><b>Bulk payment</b></td><td>{payment.reference || payment.note || "Supplier account payment"}</td><td>—</td><td>—</td><td>{money(payment.amount)}</td></tr>)}{!records.length && !payments.length ? <tr><td colSpan={6}>No records available</td></tr> : null}</tbody></table></article></div></div>;
+}
+
+function WorkBillPrint({
+  store,
+  partyName,
+  phone,
+  address,
+  records,
+  close,
+}: {
+  store: FleetStore;
+  partyName: string;
+  phone?: string;
+  address?: string;
+  records: FleetStore["businessExpenses"];
+  close: () => void;
+}) {
+  const sorted = [...records].sort((left, right) => left.date.localeCompare(right.date) || left.id - right.id);
+  const totalAmount = sorted.reduce((sum, expense) => sum + expense.amount, 0);
+  const totalDiscount = sorted.reduce((sum, expense) => sum + (expense.discount ?? 0), 0);
+  const grossTotal = totalAmount + totalDiscount;
+  const uniqueDates = Array.from(new Set(sorted.map((item) => item.date).filter(Boolean)));
+  const billDateLabel =
+    uniqueDates.length === 0
+      ? fmt(isoToday())
+      : uniqueDates.length === 1
+        ? fmt(uniqueDates[0])
+        : `${fmt(uniqueDates[0])} to ${fmt(uniqueDates[uniqueDates.length - 1])}`;
+
+  return (
+    <div className="invoice-backdrop">
+      <div className="invoice-dialog op-plain-ledger-dialog">
+        <div className="invoice-toolbar">
+          <Button secondary onClick={close}>
+            <X size={17} />
+            Close
+          </Button>
+          <Button onClick={() => window.print()}>
+            <Printer size={17} />
+            Print / PDF
+          </Button>
+        </div>
+        <article className="invoice-sheet op-invoice op-other-bill-print">
+          <InvoiceHeader
+            title="BILL"
+            badge="BILL"
+            company={store.company}
+          />
+          <section className="invoice-meta">
+            <p>
+              <b>Bill Date:</b> {billDateLabel}
+            </p>
+            <p>
+              <b>Items:</b> {sorted.length} {sorted.length === 1 ? "item" : "items"}
+            </p>
+            <p className="invoice-bill-to">
+              <b>Bill To:</b> {partyName}
+              <br />
+              <span>
+                {phone || "No phone"}
+                {address ? (
+                  <>
+                    <br />
+                    {address}
+                  </>
+                ) : null}
+              </span>
+            </p>
+          </section>
+
+          <table className="invoice-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Work / Item Details</th>
+                <th>Quantity / Sizes</th>
+                <th>Rate</th>
+                <th>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.length ? (
+                sorted.map((expense) => {
+                  const hasCustomSizeRates = Boolean(
+                    expense.sizeEntries?.some((entry) => entry.rate !== undefined),
+                  );
+                  return (
+                    <tr key={expense.id}>
+                      <td>{fmt(expense.date)}</td>
+                      <td>
+                        <b>{expense.category === "Printing" ? "Banner printing" : expense.category}</b>
+                        {expense.description ? (
+                          <>
+                            <br />
+                            {expense.description}
+                          </>
+                        ) : null}
+                        {expense.clientName ? (
+                          <>
+                            <br />
+                            <small>Client: {expense.clientName}</small>
+                          </>
+                        ) : null}
+                      </td>
+                      <td>
+                        {expense.sizeEntries && expense.sizeEntries.length > 0 ? (
+                          <>
+                            {expense.sizeEntries.map((entry, idx) => (
+                              <React.Fragment key={idx}>
+                                {idx > 0 && <br />}
+                                {entry.width}×{entry.height} ft{entry.count > 1 ? ` × ${entry.count}` : ""}
+                                {entry.rate !== undefined ? ` @ ${money(entry.rate)}` : ""}
+                              </React.Fragment>
+                            ))}
+                            <br />
+                            <small>Total: {expense.quantity || 0} sq ft</small>
+                          </>
+                        ) : expense.sizeWidth && expense.sizeHeight ? (
+                          <>
+                            {expense.sizeWidth}×{expense.sizeHeight} ft
+                            {(expense.sizeCount ?? 1) > 1 ? ` × ${expense.sizeCount}` : ""}
+                            <br />
+                            <small>Total: {expense.quantity || 0} sq ft</small>
+                          </>
+                        ) : (
+                          `${expense.quantity || 0} ${expense.unit || "units"}`
+                        )}
+                      </td>
+                      <td>
+                        {hasCustomSizeRates
+                          ? "Per size"
+                          : expense.supplierCalcMode === "per_1000"
+                            ? `${money(expense.supplierRate ?? expense.amount)} / 1,000`
+                            : expense.supplierCalcMode === "total"
+                              ? "Lump sum"
+                              : money(expense.supplierRate ?? expense.amount)}
+                      </td>
+                      <td>
+                        {money(expense.amount)}
+                        {expense.discount ? (
+                          <>
+                            <br />
+                            <small>Disc: −{money(expense.discount)}</small>
+                          </>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={5}>No bill items selected</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+
+          <section className="op-invoice-total">
+            {totalDiscount > 0 && (
+              <>
+                <p>
+                  <span>Gross Total</span>
+                  <b>{money(grossTotal)}</b>
+                </p>
+                <p>
+                  <span>Discount</span>
+                  <b>−{money(totalDiscount)}</b>
+                </p>
+              </>
+            )}
+            <p>
+              <span>Total Bill Amount</span>
+              <strong>{money(totalAmount)}</strong>
+            </p>
+          </section>
+
+          <footer className="invoice-footer">
+            <div>
+              <h3>Bank details for RTGS / NEFT</h3>
+              <p><b>Account:</b> {store.company.accountName}</p>
+              <p><b>Bank:</b> {store.company.bankName} · {store.company.branch}</p>
+              <p><b>A/C No:</b> {store.company.accountNumber || "Update in company settings"}</p>
+              <p><b>IFSC:</b> {store.company.ifsc || "Update in company settings"}</p>
+              {store.company.pan && <p><b>PAN No:</b> {store.company.pan}</p>}
+            </div>
+            <div className="invoice-signature">
+              <p>For {store.company.name}</p>
+              <Image
+                className="invoice-signature-mark"
+                src="/sign.png"
+                alt="Authorized Signatory"
+                width={700}
+                height={278}
+              />
+              <b>Authorized Signatory</b>
+            </div>
+          </footer>
+        </article>
+      </div>
+    </div>
+  );
 }
 
 function AscendingSupplierLedgerPrint({
@@ -357,11 +558,10 @@ export function SupplierCardsView({
   const [printSupplier, setPrintSupplier] = useState<string | null>(null);
   const [selectedChargeIds, setSelectedChargeIds] = useState<Set<number>>(() => new Set());
   const [customPrint, setCustomPrint] = useState<{
-    supplierName: string;
+    partyName: string;
     phone?: string;
     address?: string;
     records: FleetStore["businessExpenses"];
-    payments: FleetStore["supplierPayments"];
   } | null>(null);
   const [expandedSuppliers, setExpandedSuppliers] = useState<Set<string>>(() => new Set());
   const [receiptModal, setReceiptModal] = useState<{ paidTo: string; description?: string; category?: string; payment: { id?: number; date: string; amount: number; mode?: PaymentMode; reference?: string; note?: string } } | null>(null);
@@ -674,11 +874,10 @@ export function SupplierCardsView({
                       secondary
                       onClick={() =>
                         setCustomPrint({
-                          supplierName: profile.supplierName,
+                          partyName: profile.supplierName,
                           phone: profile.phone,
                           address: profile.address,
                           records: selectedRecords,
-                          payments: [],
                         })
                       }
                     >
@@ -785,19 +984,33 @@ export function SupplierCardsView({
                     <strong className={expenseProfit(expense) < 0 ? "op-loss" : "op-profit"}>
                       {money(expenseProfit(expense))} profit
                     </strong>
-                    <button
-                      className="op-icon"
-                      title="Edit charge"
-                      onClick={() => {
-                        setEditingCharge(expense);
-                        setChargeSupplier(null);
-                      }}
-                    >
-                      <Pencil size={16} />
-                    </button>
-                    <button className="op-icon" title="Delete charge" onClick={() => remove("businessExpenses", expense.id)}>
-                      <Trash2 size={16} />
-                    </button>
+                    <span className="op-actions">
+                      <button
+                        title="Print bill"
+                        onClick={() =>
+                          setCustomPrint({
+                            partyName: profile.supplierName,
+                            phone: profile.phone,
+                            address: profile.address,
+                            records: [expense],
+                          })
+                        }
+                      >
+                        <Printer size={16} />
+                      </button>
+                      <button
+                        title="Edit charge"
+                        onClick={() => {
+                          setEditingCharge(expense);
+                          setChargeSupplier(null);
+                        }}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                      <button title="Delete charge" onClick={() => remove("businessExpenses", expense.id)}>
+                        <Trash2 size={16} />
+                      </button>
+                    </span>
                   </div>
                 ))}
                 {profile.payments.map((payment) => (
@@ -809,33 +1022,33 @@ export function SupplierCardsView({
                     </span>
                     <b>{money(payment.amount)}</b>
                     <strong>Credit</strong>
-                    <button
-                      className="op-icon"
-                      title="Print receipt"
-                      onClick={() =>
-                        setReceiptModal({
-                          paidTo: profile.supplierName,
-                          description: "Bulk supplier account payment",
-                          payment,
-                        })
-                      }
-                    >
-                      <Printer size={16} />
-                    </button>
-                    <button
-                      className="op-icon"
-                      title="Delete bulk payment"
-                      onClick={() => {
-                        if (!window.confirm("Delete this bulk supplier payment?")) return;
-                        setStore((current) => ({
-                          ...current,
-                          supplierPayments: (current.supplierPayments ?? []).filter((item) => item.id !== payment.id),
-                        }));
-                        notify("Bulk supplier payment deleted");
-                      }}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    <span className="op-actions">
+                      <button
+                        title="Print receipt"
+                        onClick={() =>
+                          setReceiptModal({
+                            paidTo: profile.supplierName,
+                            description: "Bulk supplier account payment",
+                            payment,
+                          })
+                        }
+                      >
+                        <Printer size={16} />
+                      </button>
+                      <button
+                        title="Delete bulk payment"
+                        onClick={() => {
+                          if (!window.confirm("Delete this bulk supplier payment?")) return;
+                          setStore((current) => ({
+                            ...current,
+                            supplierPayments: (current.supplierPayments ?? []).filter((item) => item.id !== payment.id),
+                          }));
+                          notify("Bulk supplier payment deleted");
+                        }}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </span>
                   </div>
                 ))}
                 {!profile.records.length && !profile.payments.length ? (
@@ -894,11 +1107,10 @@ export function SupplierCardsView({
             if (openPrint && supplier) {
               const profileInfo = profiles.find((p) => p.supplierName.toLowerCase() === supplier.toLowerCase());
               setCustomPrint({
-                supplierName: profileInfo?.supplierName ?? supplier,
+                partyName: profileInfo?.supplierName ?? supplier,
                 phone: profileInfo?.phone,
                 address: profileInfo?.address,
                 records: expenses,
-                payments: [],
               });
             }
             setChargeSupplier(null);
@@ -944,13 +1156,12 @@ export function SupplierCardsView({
         />
       )}
       {customPrint && (
-        <AscendingSupplierLedgerPrint
+        <WorkBillPrint
           store={store}
-          supplierName={customPrint.supplierName}
+          partyName={customPrint.partyName}
           phone={customPrint.phone}
           address={customPrint.address}
           records={customPrint.records}
-          payments={customPrint.payments}
           close={() => setCustomPrint(null)}
         />
       )}

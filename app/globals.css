@@ -1,6 +1,8 @@
-.op-supplier-transactions > div { grid-template-columns: 125px minmax(260px, 1fr) 100px 115px 34px 34px; }
+.op-supplier-transactions > div { grid-template-columns: 125px minmax(240px, 1fr) 100px 115px auto; }
 @media (max-width: 700px) {
   .op-supplier-transactions > div { position: relative; grid-template-columns: 1fr auto; padding-bottom: 58px; }
+  .op-supplier-transactions > div > .op-actions { position: absolute; right: 10px; bottom: 10px; }
+  .op-supplier-transactions > div > .op-actions button { width: 40px; height: 40px; }
   .op-supplier-transactions > div > button { position: absolute; bottom: 10px; width: 40px; height: 40px; }
   .op-supplier-transactions > div > button:nth-last-child(2) { right: 60px; }
   .op-supplier-transactions > div > button:last-child { right: 10px; }
@@ -914,7 +916,7 @@ button, input, select { font: inherit; letter-spacing: 0; }
   .op-other-bill-item > label, .op-other-bill-item > strong, .op-other-bill-item > .op-other-bill-item-figures, .op-other-bill-item > button { grid-column: auto; grid-row: auto; }
   .op-other-bill-item > strong, .op-other-bill-item > .op-other-bill-item-figures { padding-bottom: 0; text-align: left; align-items: flex-start; }
 }
-.op-supplier-transactions > div { grid-template-columns: 125px minmax(260px, 1fr) 100px 115px 34px 34px; }
+.op-supplier-transactions > div { grid-template-columns: 125px minmax(240px, 1fr) 100px 115px auto; }
 
 /* ==========================================================================
    REDESIGNED SALARY & PAYROLL SYSTEM STYLES & MODERN TYPOGRAPHY
