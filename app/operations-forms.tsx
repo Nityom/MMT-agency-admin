@@ -1139,6 +1139,13 @@ function calculateByMode(quantity: number, rate: number, mode: ExpenseCalcMode):
   return quantity > 0 ? roundCurrency(quantity * rate) : roundCurrency(rate);
 }
 
+type MaintenanceSizeEntry = {
+  key: number;
+  width: number;
+  height: number;
+  count: number;
+};
+
 type MaintenanceDraftItem = {
   key: number;
   clientId: number;
@@ -1147,9 +1154,7 @@ type MaintenanceDraftItem = {
   campaignSearch: string;
   description: string;
   qtyInputMode: "direct" | "size";
-  sizeWidth: number;
-  sizeHeight: number;
-  sizeCount: number;
+  sizeEntries: MaintenanceSizeEntry[];
   quantity: number;
   unit: string;
   supplierCalcMode: ExpenseCalcMode;
@@ -1158,6 +1163,16 @@ type MaintenanceDraftItem = {
   clientCalcMode: ExpenseCalcMode;
   clientRate: number;
 };
+
+function calcSizeEntriesSqFt(entries: MaintenanceSizeEntry[]) {
+  return roundCurrency(
+    entries.reduce(
+      (sum, entry) =>
+        sum + (entry.width > 0 && entry.height > 0 ? entry.width * entry.height * (entry.count || 1) : 0),
+      0,
+    ),
+  );
+}
 
 function defaultUnitForCategory(category: string, fallback = "sq ft") {
   if (category === "Pamphlet distribution") return "pamphlets";
@@ -1226,10 +1241,26 @@ export function MaintenanceEntryForm({
       campaignId: expense?.campaignId ?? 0,
       campaignSearch: "",
       description: expense?.description ?? "",
-      qtyInputMode: expense?.sizeWidth && expense?.sizeHeight ? "size" : "direct",
-      sizeWidth: expense?.sizeWidth ?? 0,
-      sizeHeight: expense?.sizeHeight ?? 0,
-      sizeCount: expense?.sizeCount ?? 1,
+      qtyInputMode:
+        (expense?.sizeEntries && expense.sizeEntries.length > 0) || (expense?.sizeWidth && expense?.sizeHeight)
+          ? "size"
+          : "direct",
+      sizeEntries:
+        expense?.sizeEntries && expense.sizeEntries.length > 0
+          ? expense.sizeEntries.map((entry, idx) => ({
+              key: idx + 1,
+              width: entry.width,
+              height: entry.height,
+              count: entry.count || 1,
+            }))
+          : [
+              {
+                key: 1,
+                width: expense?.sizeWidth ?? 0,
+                height: expense?.sizeHeight ?? 0,
+                count: expense?.sizeCount ?? 1,
+              },
+            ],
       quantity: expense?.quantity ?? 0,
       unit: expense?.unit ?? defaultUnitForCategory(initialCategory),
       supplierCalcMode: inferSupplierCalcMode(),
@@ -1275,9 +1306,7 @@ export function MaintenanceEntryForm({
         campaignSearch: "",
         description: "",
         qtyInputMode: last?.qtyInputMode ?? "direct",
-        sizeWidth: 0,
-        sizeHeight: 0,
-        sizeCount: 1,
+        sizeEntries: [{ key: 1, width: 0, height: 0, count: 1 }],
         quantity: 0,
         unit: last?.unit ?? defaultUnitForCategory(selectedCategory),
         supplierCalcMode: last?.supplierCalcMode ?? defaults.supplierCalcMode,
@@ -1338,8 +1367,23 @@ export function MaintenanceEntryForm({
         reference: expense?.reference ?? "",
         quantity: item.quantity,
         unit: item.unit,
-        ...(item.qtyInputMode === "size" && item.sizeWidth > 0 && item.sizeHeight > 0
-          ? { sizeWidth: item.sizeWidth, sizeHeight: item.sizeHeight, sizeCount: item.sizeCount || 1 }
+        ...(item.qtyInputMode === "size"
+          ? (() => {
+              const validEntries = item.sizeEntries
+                .filter((entry) => entry.width > 0 && entry.height > 0)
+                .map((entry) => ({
+                  width: entry.width,
+                  height: entry.height,
+                  count: entry.count || 1,
+                }));
+              if (!validEntries.length) return {};
+              return {
+                sizeEntries: validEntries,
+                sizeWidth: validEntries[0].width,
+                sizeHeight: validEntries[0].height,
+                sizeCount: validEntries[0].count,
+              };
+            })()
           : {}),
         supplierRate: item.supplierRate,
         supplierCalcMode: item.supplierCalcMode,
@@ -1571,15 +1615,10 @@ export function MaintenanceEntryForm({
                       onChange={(event) => {
                         const mode = event.target.value as "direct" | "size";
                         if (mode === "size") {
-                          const count = item.sizeCount || 1;
-                          const sqFt =
-                            item.sizeWidth > 0 && item.sizeHeight > 0
-                              ? roundCurrency(item.sizeWidth * item.sizeHeight * count)
-                              : item.quantity;
+                          const calcSqFt = calcSizeEntriesSqFt(item.sizeEntries);
                           updateItem(index, {
                             qtyInputMode: "size",
-                            sizeCount: count,
-                            quantity: sqFt,
+                            quantity: calcSqFt > 0 ? calcSqFt : item.quantity,
                             unit: "sq ft",
                           });
                         } else {
@@ -1592,76 +1631,15 @@ export function MaintenanceEntryForm({
                     </select>
                   </label>
                   {item.qtyInputMode === "size" ? (
-                    <>
-                      <label className="op-field">
-                        <span>Width (ft)</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={item.sizeWidth || ""}
-                          placeholder="e.g. 10"
-                          onChange={(event) => {
-                            const w = Math.max(0, Number(event.target.value));
-                            const count = item.sizeCount || 1;
-                            updateItem(index, {
-                              sizeWidth: w,
-                              quantity: w > 0 && item.sizeHeight > 0 ? roundCurrency(w * item.sizeHeight * count) : 0,
-                              unit: "sq ft",
-                            });
-                          }}
-                        />
-                      </label>
-                      <label className="op-field">
-                        <span>Height (ft)</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={item.sizeHeight || ""}
-                          placeholder="e.g. 5"
-                          onChange={(event) => {
-                            const h = Math.max(0, Number(event.target.value));
-                            const count = item.sizeCount || 1;
-                            updateItem(index, {
-                              sizeHeight: h,
-                              quantity: item.sizeWidth > 0 && h > 0 ? roundCurrency(item.sizeWidth * h * count) : 0,
-                              unit: "sq ft",
-                            });
-                          }}
-                        />
-                      </label>
-                      <label className="op-field">
-                        <span>No. of banners</span>
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={item.sizeCount || ""}
-                          placeholder="1"
-                          onChange={(event) => {
-                            const count = Math.max(1, Number(event.target.value) || 1);
-                            updateItem(index, {
-                              sizeCount: count,
-                              quantity:
-                                item.sizeWidth > 0 && item.sizeHeight > 0
-                                  ? roundCurrency(item.sizeWidth * item.sizeHeight * count)
-                                  : 0,
-                              unit: "sq ft",
-                            });
-                          }}
-                        />
-                      </label>
-                      <label className="op-field">
-                        <span>Total sq ft (auto)</span>
-                        <input
-                          type="number"
-                          value={item.quantity || 0}
-                          readOnly
-                          style={{ background: "#edf3f0", color: "#1d4d3e", fontWeight: 700 }}
-                        />
-                      </label>
-                    </>
+                    <label className="op-field">
+                      <span>Total sq ft (auto)</span>
+                      <input
+                        type="number"
+                        value={item.quantity || 0}
+                        readOnly
+                        style={{ background: "#edf3f0", color: "#1d4d3e", fontWeight: 700 }}
+                      />
+                    </label>
                   ) : (
                     <>
                       <label className="op-field">
@@ -1773,6 +1751,111 @@ export function MaintenanceEntryForm({
                     />
                   </label>
                 </div>
+
+                {item.qtyInputMode === "size" && (
+                  <div className="op-size-list">
+                    <div className="op-size-list-head">
+                      <span>Banner sizes ({item.sizeEntries.length})</span>
+                      <Button
+                        secondary
+                        onClick={() => {
+                          const nextKey = nextId(item.sizeEntries.map((entry) => ({ id: entry.key })));
+                          const nextEntries = [...item.sizeEntries, { key: nextKey, width: 0, height: 0, count: 1 }];
+                          updateItem(index, {
+                            sizeEntries: nextEntries,
+                            quantity: calcSizeEntriesSqFt(nextEntries),
+                            unit: "sq ft",
+                          });
+                        }}
+                      >
+                        <Plus size={15} />
+                        Add sq ft
+                      </Button>
+                    </div>
+                    {item.sizeEntries.map((sizeEntry, sizeIndex) => {
+                      const entrySqFt =
+                        sizeEntry.width > 0 && sizeEntry.height > 0
+                          ? roundCurrency(sizeEntry.width * sizeEntry.height * (sizeEntry.count || 1))
+                          : 0;
+                      const updateSizeEntry = (patch: Partial<MaintenanceSizeEntry>) => {
+                        const nextEntries = item.sizeEntries.map((entry, idx) =>
+                          idx === sizeIndex ? { ...entry, ...patch } : entry,
+                        );
+                        updateItem(index, {
+                          sizeEntries: nextEntries,
+                          quantity: calcSizeEntriesSqFt(nextEntries),
+                          unit: "sq ft",
+                        });
+                      };
+                      return (
+                        <div className="op-size-row" key={sizeEntry.key}>
+                          <div className="op-field">
+                            <span>Size #{sizeIndex + 1} (Width × Height ft)</span>
+                            <div className="op-size-pair">
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                aria-label={`Size ${sizeIndex + 1} width in feet`}
+                                value={sizeEntry.width || ""}
+                                placeholder="Width"
+                                onChange={(event) =>
+                                  updateSizeEntry({ width: Math.max(0, Number(event.target.value)) })
+                                }
+                              />
+                              <span aria-hidden="true">×</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                aria-label={`Size ${sizeIndex + 1} height in feet`}
+                                value={sizeEntry.height || ""}
+                                placeholder="Height"
+                                onChange={(event) =>
+                                  updateSizeEntry({ height: Math.max(0, Number(event.target.value)) })
+                                }
+                              />
+                            </div>
+                          </div>
+                          <label className="op-field">
+                            <span>No. of banners</span>
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={sizeEntry.count || ""}
+                              placeholder="1"
+                              onChange={(event) =>
+                                updateSizeEntry({ count: Math.max(1, Number(event.target.value) || 1) })
+                              }
+                            />
+                          </label>
+                          <div className="op-size-sqft-pill">
+                            <span>Sq ft</span>
+                            <b>{entrySqFt.toLocaleString("en-IN")}</b>
+                          </div>
+                          {item.sizeEntries.length > 1 && (
+                            <button
+                              type="button"
+                              className="op-icon"
+                              title={`Remove size #${sizeIndex + 1}`}
+                              onClick={() => {
+                                const nextEntries = item.sizeEntries.filter((_, idx) => idx !== sizeIndex);
+                                updateItem(index, {
+                                  sizeEntries: nextEntries,
+                                  quantity: calcSizeEntriesSqFt(nextEntries),
+                                  unit: "sq ft",
+                                });
+                              }}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {items.length > 1 && (
                   <div className="op-maintenance-item-figures">

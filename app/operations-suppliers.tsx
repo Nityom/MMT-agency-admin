@@ -701,9 +701,13 @@ export function SupplierCardsView({
                         {expense.category === "Printing" ? "Banner printing" : expense.category}
                         {expense.description ? ` · ${expense.description}` : ""}
                         {expense.campaignId ? " · Campaign linked" : ""} ·{" "}
-                        {expense.sizeWidth && expense.sizeHeight
-                          ? `${expense.sizeWidth}×${expense.sizeHeight} ft${(expense.sizeCount ?? 1) > 1 ? ` × ${expense.sizeCount}` : ""} (${expense.quantity || 0} sq ft)`
-                          : `${expense.quantity || 0} ${expense.unit || "units"}`}
+                        {expense.sizeEntries && expense.sizeEntries.length > 0
+                          ? `${expense.sizeEntries
+                              .map((entry) => `${entry.width}×${entry.height} ft${entry.count > 1 ? ` × ${entry.count}` : ""}`)
+                              .join(" + ")} (${expense.quantity || 0} sq ft)`
+                          : expense.sizeWidth && expense.sizeHeight
+                            ? `${expense.sizeWidth}×${expense.sizeHeight} ft${(expense.sizeCount ?? 1) > 1 ? ` × ${expense.sizeCount}` : ""} (${expense.quantity || 0} sq ft)`
+                            : `${expense.quantity || 0} ${expense.unit || "units"}`}
                         {expense.supplierCalcMode === "per_1000"
                           ? ` @ ${money(expense.supplierRate ?? expense.amount)} / 1,000`
                           : expense.supplierCalcMode === "total"
