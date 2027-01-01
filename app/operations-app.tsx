@@ -899,11 +899,8 @@ export default function OperationsApp({ initialView = "overview" }: { initialVie
       const expenseBilling = reportExpenses.filter((e) => e.category === "Recording").reduce((sum, e) => sum + expenseClientBilling(e), 0);
       return billCharges + expenseBilling;
     }
-    if (cat === "Paper") {
-      return reportOtherBills.filter((b) => b.category === "Paper").reduce((sum, b) => sum + b.total, 0);
-    }
-    if (cat === "Calendar") {
-      return reportOtherBills.filter((b) => b.category === "Calendar").reduce((sum, b) => sum + b.total, 0);
+    if (cat === "Paper" || cat === "Calendar" || cat === "Pamphlet") {
+      return reportOtherBills.filter((b) => b.category === cat).reduce((sum, b) => sum + b.total, 0);
     }
     if (cat === "Self travel" || cat === "Self stay") {
       return 0;
@@ -918,11 +915,8 @@ export default function OperationsApp({ initialView = "overview" }: { initialVie
     if (cat === "Self stay") {
       return totalSalaryCost;
     }
-    if (cat === "Paper") {
-      return reportOtherBills.filter((b) => b.category === "Paper").reduce((sum, b) => sum + otherBillCost(b), 0) + reportExpenses.filter((e) => e.category === "Paper").reduce((sum, e) => sum + e.amount, 0);
-    }
-    if (cat === "Calendar") {
-      return reportOtherBills.filter((b) => b.category === "Calendar").reduce((sum, b) => sum + otherBillCost(b), 0) + reportExpenses.filter((e) => e.category === "Calendar").reduce((sum, e) => sum + e.amount, 0);
+    if (cat === "Paper" || cat === "Calendar" || cat === "Pamphlet") {
+      return reportOtherBills.filter((b) => b.category === cat).reduce((sum, b) => sum + otherBillCost(b), 0) + reportExpenses.filter((e) => e.category === cat).reduce((sum, e) => sum + e.amount, 0);
     }
     return reportExpenses.filter((e) => matchesReportCategory(e, cat)).reduce((sum, e) => sum + e.amount, 0);
   };

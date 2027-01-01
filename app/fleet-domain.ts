@@ -300,7 +300,7 @@ export function nextReceiptNumber(receipts: ClientReceipt[] = [], fallback = 1):
   return Math.max(0, fallback - 1, ...receipts.map((r) => r.number)) + 1;
 }
 
-export type OtherBillCategory = "Paper" | "Calendar" | "Other";
+export type OtherBillCategory = "Paper" | "Calendar" | "Pamphlet" | "Other";
 
 export type OtherBillItem = {
   id: number;
@@ -352,6 +352,7 @@ export type BusinessExpenseCategory =
   | "Self stay"
   | "Paper"
   | "Calendar"
+  | "Pamphlet"
   | "Miscellaneous";
 
 export type BusinessExpensePayment = {

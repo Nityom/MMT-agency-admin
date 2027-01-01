@@ -127,10 +127,11 @@ function OtherBillForm({
       ),
     );
   const itemQuantity = (item: (typeof items)[number]) =>
-    category === "Calendar" && item.months ? item.months.length :
-    item.fromDate && item.toDate && item.toDate >= item.fromDate
-      ? inclusiveDays(item.fromDate, item.toDate)
-      : item.quantity;
+    category === "Calendar" && item.months
+      ? item.months.length
+      : category !== "Pamphlet" && item.fromDate && item.toDate && item.toDate >= item.fromDate
+        ? inclusiveDays(item.fromDate, item.toDate)
+        : item.quantity;
   const billableQuantity = (item: (typeof items)[number]) =>
     itemQuantity(item) * (category === "Calendar" ? (item.adCount ?? 1) : 1);
   const subtotal = items.reduce(
@@ -164,7 +165,7 @@ function OtherBillForm({
       !client ||
       !items.length ||
       items.some((item) => !item.description.trim())
-      || (category !== "Calendar" && items.some((item) => item.fromDate && item.toDate && item.toDate < item.fromDate))
+      || (category !== "Calendar" && category !== "Pamphlet" && items.some((item) => item.fromDate && item.toDate && item.toDate < item.fromDate))
       || (category === "Calendar" && items.some((item) => item.months && item.months.length === 0))
     )
       return;
@@ -172,7 +173,11 @@ function OtherBillForm({
       ...item,
       id: index + 1,
       quantity: itemQuantity(item),
-      ...(category === "Calendar" ? { fromDate: undefined, toDate: undefined, publishingDate: undefined } : {}),
+      ...(category === "Calendar"
+        ? { fromDate: undefined, toDate: undefined, publishingDate: undefined }
+        : category === "Pamphlet"
+          ? { fromDate: undefined, toDate: undefined }
+          : {}),
       amount: billableQuantity(item) * item.rate,
       costAmount: billableQuantity(item) * (item.costRate ?? 0),
     }));
@@ -335,6 +340,7 @@ function OtherBillForm({
             >
               <option>Paper</option>
               <option>Calendar</option>
+              <option>Pamphlet</option>
               <option>Other</option>
             </select>
           </label>
@@ -373,7 +379,16 @@ function OtherBillForm({
           </Button>
         </div>
         {items.map((item, index) => (
-          <div className={`op-other-bill-item${category === "Calendar" ? " op-calendar-bill-item" : ""}`} key={item.id}>
+          <div
+            className={`op-other-bill-item${
+              category === "Calendar"
+                ? " op-calendar-bill-item"
+                : category === "Pamphlet"
+                  ? " op-pamphlet-bill-item"
+                  : ""
+            }`}
+            key={item.id}
+          >
             {category === "Calendar" && <div className="op-calendar-item-header"><div><strong>Calendar item {index + 1}</strong><span>Enter the details and choose the months to bill.</span></div></div>}
             <label className={category === "Calendar" ? "op-calendar-description" : undefined}>
               <span>Item description</span>
@@ -413,6 +428,15 @@ function OtherBillForm({
               <div className="op-calendar-pricing-heading"><strong>Quantity &amp; pricing</strong><span>Rates are per ad, per month.</span></div>
               <label className="op-calendar-count"><span>Months selected</span><input type="text" value={itemQuantity(item)} readOnly /></label>
               <label className="op-calendar-ads"><span>Number of ads</span><input type="number" min="1" step="1" required value={item.adCount ?? 1} onChange={(event) => updateItem(index, { adCount: Math.max(1, Number(event.target.value)) })} /></label>
+            </> : category === "Pamphlet" ? <>
+            <label>
+              <span>Distribution date</span>
+              <input type="date" value={item.publishingDate ?? ""} onChange={(event) => updateItem(index, { publishingDate: event.target.value })} />
+            </label>
+            <label>
+              <span>Qty</span>
+              <input type="number" min="0" step="1" value={item.quantity} onChange={(event) => updateItem(index, { quantity: Math.max(0, Number(event.target.value)) })} />
+            </label>
             </> : <>
             <label>
               <span>From date</span>
@@ -454,7 +478,13 @@ function OtherBillForm({
             </label>
             </>}
             <label className={category === "Calendar" ? "op-calendar-client-rate" : undefined}>
-              <span>{category === "Calendar" ? "Client rate / ad / month" : "Client rate / day or month"}</span>
+              <span>
+                {category === "Calendar"
+                  ? "Client rate / ad / month"
+                  : category === "Pamphlet"
+                    ? "Client rate / qty"
+                    : "Client rate / day or month"}
+              </span>
               <input
                 type="number"
                 min="0"
@@ -465,7 +495,13 @@ function OtherBillForm({
               />
             </label>
             <label className={category === "Calendar" ? "op-calendar-supplier-rate" : undefined}>
-              <span>{category === "Calendar" ? "Supplier rate / ad / month" : "Supplier rate / day or month"}</span>
+              <span>
+                {category === "Calendar"
+                  ? "Supplier rate / ad / month"
+                  : category === "Pamphlet"
+                    ? "Supplier rate / qty"
+                    : "Supplier rate / day or month"}
+              </span>
               <input
                 type="number"
                 min="0"
@@ -874,15 +910,27 @@ function OtherBillPrint({
             <thead>
               <tr>
                 <th>Item</th>
-                <th>{bill.category === "Calendar" ? "Months / ads" : "Days / months"}</th>
-                <th>{bill.category === "Calendar" ? "Rate / ad / month" : "Rate / day or month"}</th>
+                <th>
+                  {bill.category === "Calendar"
+                    ? "Months / ads"
+                    : bill.category === "Pamphlet"
+                      ? "Qty"
+                      : "Days / months"}
+                </th>
+                <th>
+                  {bill.category === "Calendar"
+                    ? "Rate / ad / month"
+                    : bill.category === "Pamphlet"
+                      ? "Rate / qty"
+                      : "Rate / day or month"}
+                </th>
                 <th>Amount</th>
               </tr>
             </thead>
             <tbody>
               {bill.items.map((item) => (
                 <tr key={item.id}>
-                  <td>{item.description}{bill.category === "Calendar" && item.calendarSize && <><br />{item.calendarSize} calendar</>}{bill.category === "Calendar" && item.months?.length ? <><br />{item.months.map((month) => /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? `${calendarMonthLabel(month)} ${month.slice(0, 4)}` : month).join(", ")}</> : null}{item.fromDate && item.toDate && <><br />{fmt(item.fromDate)} to {fmt(item.toDate)}</>}{item.publishingDate && <><br />Publishing: {fmt(item.publishingDate)}</>}</td>
+                  <td>{item.description}{bill.category === "Calendar" && item.calendarSize && <><br />{item.calendarSize} calendar</>}{bill.category === "Calendar" && item.months?.length ? <><br />{item.months.map((month) => /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? `${calendarMonthLabel(month)} ${month.slice(0, 4)}` : month).join(", ")}</> : null}{bill.category !== "Pamphlet" && item.fromDate && item.toDate && <><br />{fmt(item.fromDate)} to {fmt(item.toDate)}</>}{item.publishingDate && <><br />{bill.category === "Pamphlet" ? "Distribution" : "Publishing"}: {fmt(item.publishingDate)}</>}</td>
                   <td>{item.quantity}{bill.category === "Calendar" && item.months ? ` / ${item.adCount ?? 1} ads` : ""}</td>
                   <td>{money(item.rate)}</td>
                   <td>{money(item.amount)}</td>
@@ -1165,7 +1213,7 @@ export function OtherBillsView({
     [printBill, setPrintBill] = useState<OtherBill | null>(null),
     [lossBill, setLossBill] = useState<OtherBill | null>(null),
     [search, setSearch] = useState(""),
-    [categoryFilter, setCategoryFilter] = useState<"All" | "Paper" | "Calendar" | "Other">("All"),
+    [categoryFilter, setCategoryFilter] = useState<"All" | OtherBillCategory>("All"),
     [statusFilter, setStatusFilter] = useState<"All" | "Pending" | "Paid">("All");
 
   const billed = store.otherBills.reduce((sum, bill) => sum + bill.total, 0),
@@ -1310,6 +1358,13 @@ export function OtherBillsView({
             onClick={() => setCategoryFilter("Calendar")}
           >
             Calendar
+          </button>
+          <button
+            type="button"
+            className={categoryFilter === "Pamphlet" ? "active" : ""}
+            onClick={() => setCategoryFilter("Pamphlet")}
+          >
+            Pamphlet
           </button>
           <button
             type="button"
@@ -1608,6 +1663,7 @@ export function OtherBillLedgersView({
             "Contact",
             "Paper bills",
             "Calendar bills",
+            "Pamphlet bills",
             "Total billed",
             "Supplier cost",
             "Profit",
@@ -1641,6 +1697,9 @@ export function OtherBillLedgersView({
                 </span>
                 <span>
                   {bills.filter((bill) => bill.category === "Calendar").length}
+                </span>
+                <span>
+                  {bills.filter((bill) => bill.category === "Pamphlet").length}
                 </span>
                 <strong>{money(billed)}</strong>
                 <span>{money(cost)}</span>

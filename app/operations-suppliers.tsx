@@ -1,5 +1,5 @@
 import {
-  Banknote, Check, Pencil, Plus, Printer, ReceiptText, Search, Trash2, UserRound, WalletCards, X
+  Banknote, Check, ChevronDown, Pencil, Plus, Printer, ReceiptText, Search, Trash2, UserRound, WalletCards, X
 } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { BusinessExpenseCategory, FleetStore, PaymentMode } from "./fleet-domain";
@@ -292,6 +292,7 @@ export function SupplierCardsView({
   const [editingCharge, setEditingCharge] = useState<FleetStore["businessExpenses"][number] | null>(null);
   const [paymentSupplier, setPaymentSupplier] = useState<string | null>(null);
   const [printSupplier, setPrintSupplier] = useState<string | null>(null);
+  const [collapsedSuppliers, setCollapsedSuppliers] = useState<Set<string>>(() => new Set());
   const [receiptModal, setReceiptModal] = useState<{ paidTo: string; description?: string; category?: string; payment: { id?: number; date: string; amount: number; mode?: PaymentMode; reference?: string; note?: string } } | null>(null);
 
   const categories = new Set<BusinessExpenseCategory>(["Printing", "Pasting", "Recording", "Purchase", "Labour charges"]);
@@ -350,6 +351,33 @@ export function SupplierCardsView({
   const totalCharges = profiles.reduce((sum, profile) => sum + profile.charges, 0);
   const totalPaid = profiles.reduce((sum, profile) => sum + profile.paid, 0);
   const totalPeriodRecords = profiles.reduce((sum, profile) => sum + profile.records.length, 0);
+  const supplierKey = (supplierName: string) => supplierName.trim().toLowerCase();
+  const allCollapsed = profiles.length > 0 && profiles.every((profile) => collapsedSuppliers.has(supplierKey(profile.supplierName)));
+  const toggleSupplier = (supplierName: string) => {
+    const key = supplierKey(supplierName);
+    setCollapsedSuppliers((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+  const expandSupplier = (supplierName: string) => {
+    const key = supplierKey(supplierName);
+    setCollapsedSuppliers((current) => {
+      if (!current.has(key)) return current;
+      const next = new Set(current);
+      next.delete(key);
+      return next;
+    });
+  };
+  const toggleAllSuppliers = () => {
+    if (allCollapsed) {
+      setCollapsedSuppliers(new Set());
+      return;
+    }
+    setCollapsedSuppliers(new Set(profiles.map((profile) => supplierKey(profile.supplierName))));
+  };
 
   const saveProfile = (name: string, phone?: string, address?: string) => {
     if (editingProfile) {
@@ -473,7 +501,7 @@ export function SupplierCardsView({
         </Button>
       </div>
 
-      <div className="op-toolbar">
+      <div className="op-toolbar" style={{ alignItems: "center" }}>
         <label className="op-search">
           <Search />
           <input
@@ -486,6 +514,19 @@ export function SupplierCardsView({
           Showing <b>{profiles.length}</b> suppliers · <b>{totalPeriodRecords}</b> charges
           {isFiltered ? ` (${from ? fmt(from) : "Start"} to ${to ? fmt(to) : "Today"})` : " (All Time)"}
         </p>
+        {profiles.length > 0 && (
+          <Button secondary onClick={toggleAllSuppliers} style={{ marginLeft: "auto" }}>
+            <ChevronDown
+              size={16}
+              aria-hidden="true"
+              style={{
+                transform: allCollapsed ? "rotate(0deg)" : "rotate(180deg)",
+                transition: "transform 0.15s ease",
+              }}
+            />
+            {allCollapsed ? "Expand all" : "Collapse all"}
+          </Button>
+        )}
       </div>
 
       <section className="op-metrics three">
@@ -511,7 +552,10 @@ export function SupplierCardsView({
 
       <section className="op-supplier-profiles">
         {profiles.length ? (
-          profiles.map((profile) => (
+          profiles.map((profile, index) => {
+            const isCollapsed = collapsedSuppliers.has(supplierKey(profile.supplierName));
+            const transactionsId = `supplier-transactions-${profile.supplierName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${index}`;
+            return (
             <article className="op-supplier-profile" key={profile.supplierName}>
               <header>
                 <div>
@@ -561,6 +605,22 @@ export function SupplierCardsView({
                     <Banknote size={16} />
                     Add bulk payment
                   </Button>
+                  <Button
+                    secondary
+                    onClick={() => toggleSupplier(profile.supplierName)}
+                    aria-expanded={!isCollapsed}
+                    aria-controls={transactionsId}
+                  >
+                    <ChevronDown
+                      size={16}
+                      aria-hidden="true"
+                      style={{
+                        transform: isCollapsed ? "rotate(0deg)" : "rotate(180deg)",
+                        transition: "transform 0.15s ease",
+                      }}
+                    />
+                    {isCollapsed ? "Expand" : "Collapse"}
+                  </Button>
                 </span>
               </header>
               <div className="op-supplier-summary">
@@ -585,7 +645,8 @@ export function SupplierCardsView({
                   <strong className={profile.balance < 0 ? "op-profit" : "op-loss"}>{money(profile.balance)}</strong>
                 </p>
               </div>
-              <div className="op-supplier-transactions">
+              {!isCollapsed && (
+              <div className="op-supplier-transactions" id={transactionsId}>
                 {profile.records.map((expense) => (
                   <div key={expense.id}>
                     <time>{fmt(expense.date)}</time>
@@ -661,8 +722,10 @@ export function SupplierCardsView({
                   </p>
                 ) : null}
               </div>
+              )}
             </article>
-          ))
+            );
+          })
         ) : (
           <div className="op-empty-state">
             <UserRound />
@@ -688,6 +751,7 @@ export function SupplierCardsView({
               ...current,
               businessExpenses: editingCharge ? current.businessExpenses.map((item) => (item.id === expense.id ? expense : item)) : [...current.businessExpenses, expense],
             }));
+            expandSupplier(expense.paidTo);
             setChargeSupplier(null);
             setEditingCharge(null);
             notify(editingCharge ? "Supplier charge updated" : "Supplier charge saved");
@@ -718,6 +782,7 @@ export function SupplierCardsView({
                 ],
               };
             });
+            expandSupplier(selectedPaymentProfile.supplierName);
             setPaymentSupplier(null);
             notify("Bulk supplier payment saved");
           }}
