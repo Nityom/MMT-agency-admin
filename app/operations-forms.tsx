@@ -26,6 +26,7 @@ import {
   fmt,
   input,
   isoToday,
+  maintenanceWorkCategories,
   money,
   nextId,
 } from "./operations-utils";
@@ -1191,13 +1192,7 @@ export function MaintenanceEntryForm({
       payments: expense?.payments ?? [],
     });
   };
-  const categories: BusinessExpenseCategory[] = [
-    "Printing",
-    "Pasting",
-    "Recording",
-    "Purchase",
-    "Labour charges",
-  ];
+  const categories = maintenanceWorkCategories;
   return (
     <Modal
       title={

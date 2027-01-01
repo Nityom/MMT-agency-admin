@@ -78,6 +78,8 @@ const maintenanceCategories: { value: BusinessExpenseCategory | "All"; label: st
   { value: "Recording", label: "Recording" },
   { value: "Purchase", label: "Purchase" },
   { value: "Labour charges", label: "Labour charges" },
+  { value: "Pamphlet printing", label: "Pamphlet printing" },
+  { value: "Pamphlet distribution", label: "Pamphlet distribution" },
   { value: "Maintenance", label: "Vehicle Maintenance" },
 ];
 

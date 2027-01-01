@@ -8,7 +8,7 @@ import { InvoiceHeader } from "./invoice-header";
 import { MaintenanceEntryForm } from "./operations-forms";
 import { Metric, PageHead } from "./operations-reports";
 import {
-  amount, expenseClientBilling, expenseProfit, fmt, input, isoToday, money, nextId, supplierBalance, supplierPaid
+  amount, expenseClientBilling, expenseProfit, fmt, input, isoToday, maintenanceWorkCategories, money, nextId, supplierBalance, supplierPaid
 } from "./operations-utils";
 
 export { MaintenancePaymentReceiptModal };
@@ -29,7 +29,7 @@ export function MaintenanceLedgerView({ store, setStore, notify, remove }: { sto
   const [entryOpen, setEntryOpen] = useState(false);
   const [paymentExpense, setPaymentExpense] = useState<FleetStore["businessExpenses"][number] | null>(null);
   const [receiptModal, setReceiptModal] = useState<{ paidTo: string; description?: string; category?: string; payment: { id?: number; date: string; amount: number; mode?: PaymentMode; reference?: string; note?: string } } | null>(null);
-  const categories = new Set<BusinessExpenseCategory>(["Printing", "Pasting", "Recording", "Purchase", "Labour charges"]);
+  const categories = new Set<BusinessExpenseCategory>(maintenanceWorkCategories);
   const normalizedSearch = search.trim().toLowerCase();
   const allRecords = store.businessExpenses.filter((expense) => categories.has(expense.category));
   const records = allRecords.filter((expense) => !normalizedSearch || `${expense.paidTo} ${expense.description} ${expense.clientName ?? ""} ${expense.reference}`.toLowerCase().includes(normalizedSearch)).sort((left, right) => right.date.localeCompare(left.date));
@@ -76,7 +76,7 @@ export function SupplierProfilesView({ store, setStore, notify, remove }: { stor
   const [editingProfile, setEditingProfile] = useState<{ name: string; phone?: string; address?: string } | null>(null);
   const [paymentSupplier, setPaymentSupplier] = useState<string | null>(null);
   const [receiptModal, setReceiptModal] = useState<{ paidTo: string; description?: string; category?: string; payment: { id?: number; date: string; amount: number; mode?: PaymentMode; reference?: string; note?: string } } | null>(null);
-  const categories = new Set<BusinessExpenseCategory>(["Printing", "Pasting", "Recording", "Purchase", "Labour charges"]);
+  const categories = new Set<BusinessExpenseCategory>(maintenanceWorkCategories);
   const allRecords = store.businessExpenses.filter((expense) => categories.has(expense.category));
   const normalizedSearch = search.trim().toLowerCase();
   const supplierNames = Array.from(new Map([...(store.suppliers ?? []).map((supplier) => supplier.name), ...allRecords.map((expense) => expense.paidTo.trim())].filter(Boolean).map((supplierName) => [supplierName.toLowerCase(), supplierName])).values());
@@ -295,7 +295,7 @@ export function SupplierCardsView({
   const [expandedSuppliers, setExpandedSuppliers] = useState<Set<string>>(() => new Set());
   const [receiptModal, setReceiptModal] = useState<{ paidTo: string; description?: string; category?: string; payment: { id?: number; date: string; amount: number; mode?: PaymentMode; reference?: string; note?: string } } | null>(null);
 
-  const categories = new Set<BusinessExpenseCategory>(["Printing", "Pasting", "Recording", "Purchase", "Labour charges"]);
+  const categories = new Set<BusinessExpenseCategory>(maintenanceWorkCategories);
   const allRecords = store.businessExpenses.filter((expense) => categories.has(expense.category));
   const names = Array.from(
     new Map(

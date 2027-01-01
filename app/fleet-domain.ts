@@ -347,6 +347,8 @@ export type BusinessExpenseCategory =
   | "Recording"
   | "Purchase"
   | "Labour charges"
+  | "Pamphlet printing"
+  | "Pamphlet distribution"
   | "Bond / banner material"
   | "Self travel"
   | "Self stay"
