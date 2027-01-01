@@ -7,6 +7,7 @@ import {
   BusinessExpenseCategory,
   ClientCategory,
   EmployeeExpenseCategory,
+  ExpenseCalcMode,
   ExpenseTreatment,
   FleetStore,
   getEmployeeCurrentStatus,
@@ -1127,6 +1128,16 @@ export function EntryForm({
   );
 }
 
+function roundCurrency(value: number) {
+  return Math.round(value * 100) / 100;
+}
+
+function calculateByMode(quantity: number, rate: number, mode: ExpenseCalcMode): number {
+  if (mode === "total") return roundCurrency(rate);
+  if (mode === "per_1000") return quantity > 0 ? roundCurrency((quantity / 1000) * rate) : 0;
+  return quantity > 0 ? roundCurrency(quantity * rate) : roundCurrency(rate);
+}
+
 export function MaintenanceEntryForm({
   category,
   expense,
@@ -1142,17 +1153,74 @@ export function MaintenanceEntryForm({
   close: () => void;
   save: (expense: FleetStore["businessExpenses"][number]) => void;
 }) {
+  const initialCategory = expense?.category ?? category ?? "";
+  const inferSupplierCalcMode = (): ExpenseCalcMode => {
+    if (expense?.supplierCalcMode) return expense.supplierCalcMode;
+    if (expense) {
+      if (
+        expense.quantity &&
+        expense.quantity > 0 &&
+        expense.supplierRate !== undefined &&
+        Math.abs(expense.quantity * expense.supplierRate - (expense.amount + (expense.discount ?? 0))) < 0.01
+      ) {
+        return "per_unit";
+      }
+      return "total";
+    }
+    if (initialCategory === "Pamphlet distribution") return "per_1000";
+    if (initialCategory === "Pamphlet printing") return "total";
+    return "per_unit";
+  };
+  const inferUnit = () => {
+    if (expense?.unit) return expense.unit;
+    if (initialCategory === "Pamphlet distribution") return "pamphlets";
+    if (initialCategory === "Pamphlet printing") return "copies";
+    if (initialCategory === "Printing" || initialCategory === "Pasting") return "sq ft";
+    return "sq ft";
+  };
+
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
+  const [unit, setUnit] = useState<string>(inferUnit);
   const [quantity, setQuantity] = useState(expense?.quantity ?? 0);
+  const [supplierCalcMode, setSupplierCalcMode] = useState<ExpenseCalcMode>(inferSupplierCalcMode);
   const [supplierRate, setSupplierRate] = useState(expense?.supplierRate ?? expense?.amount ?? 0);
   const [discount, setDiscount] = useState(expense?.discount ?? 0);
-  const [clientBillingAmount, setClientBillingAmount] = useState(expense?.clientBillingAmount ?? 0);
+  const [clientCalcMode, setClientCalcMode] = useState<ExpenseCalcMode>(
+    expense?.clientCalcMode ?? (initialCategory === "Pamphlet distribution" ? "per_1000" : "total"),
+  );
+  const [clientRate, setClientRate] = useState(expense?.clientRate ?? expense?.clientBillingAmount ?? 0);
   const [clientSearch, setClientSearch] = useState(expense?.clientName ?? "");
   const [campaignSearch, setCampaignSearch] = useState("");
   const [selectedCampaignId, setSelectedCampaignId] = useState(expense?.campaignId ?? 0);
   const [showReceipt, setShowReceipt] = useState(false);
-  const grossAmount = quantity > 0 ? quantity * supplierRate : supplierRate;
-  const calculatedAmount = Math.max(0, grossAmount - discount);
-  const calculatedProfit = clientBillingAmount > 0 ? clientBillingAmount - calculatedAmount : 0;
+
+  const grossAmount = calculateByMode(quantity, supplierRate, supplierCalcMode);
+  const calculatedAmount = Math.max(0, roundCurrency(grossAmount - discount));
+  const calculatedClientAmount = calculateByMode(quantity, clientRate, clientCalcMode);
+  const calculatedProfit = calculatedClientAmount > 0 ? roundCurrency(calculatedClientAmount - calculatedAmount) : 0;
+
+  const handleCategoryChange = (nextCategory: string) => {
+    setSelectedCategory(nextCategory);
+    if (expense) return;
+    if (nextCategory === "Pamphlet distribution") {
+      setUnit("pamphlets");
+      setSupplierCalcMode("per_1000");
+      setClientCalcMode("per_1000");
+    } else if (nextCategory === "Pamphlet printing") {
+      setUnit("copies");
+      setSupplierCalcMode("total");
+      setClientCalcMode("total");
+    } else if (nextCategory === "Printing" || nextCategory === "Pasting") {
+      setUnit("sq ft");
+      setSupplierCalcMode("per_unit");
+      setClientCalcMode("total");
+    } else if (nextCategory) {
+      setUnit("units");
+      setSupplierCalcMode("per_unit");
+      setClientCalcMode("total");
+    }
+  };
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -1163,8 +1231,7 @@ export function MaintenanceEntryForm({
     const clientId = campaign?.clientId ?? amount(data, "clientId");
     const client = store.clients.find((item) => item.id === clientId);
     const manualClientName = input(data, "clientName").trim();
-    const supplierBill = calculatedAmount;
-    const clientBillingVal = amount(data, "clientBillingAmount");
+    const resolvedCategory = (category ?? selectedCategory ?? input(data, "category") ?? "Printing") as BusinessExpenseCategory;
     save({
       id: expense?.id ?? nextId(store.businessExpenses),
       date: input(data, "date"),
@@ -1177,22 +1244,48 @@ export function MaintenanceEntryForm({
             }
               : manualClientName ? { clientName: manualClientName } : {}),
       ...(campaign ? { campaignId: campaign.id } : {}),
-      category: (category ?? input(data, "category") ?? "Printing") as BusinessExpenseCategory,
-      description: input(data, "description").trim() || `${category || input(data, "category") || "Maintenance"} work`,
+      category: resolvedCategory,
+      description: input(data, "description").trim() || `${resolvedCategory || "Maintenance"} work`,
       purpose: input(data, "purpose"),
       paidTo: supplierName ?? input(data, "paidTo"),
       reference: input(data, "reference"),
       quantity,
-      unit: input(data, "unit"),
+      unit,
       supplierRate,
+      supplierCalcMode,
       discount,
-      amount: supplierBill,
-      clientBillingAmount: clientBillingVal,
+      amount: calculatedAmount,
+      clientBillingAmount: calculatedClientAmount,
+      clientRate,
+      clientCalcMode,
       paidAmount: expense?.paidAmount ?? 0,
       payments: expense?.payments ?? [],
     });
   };
   const categories = maintenanceWorkCategories;
+  const calcModeOptions: { value: ExpenseCalcMode; label: string }[] = [
+    { value: "per_1000", label: "Per 1,000" },
+    { value: "per_unit", label: "Per unit / copy" },
+    { value: "total", label: "Total / lump sum" },
+  ];
+  const supplierRateLabel =
+    supplierCalcMode === "per_1000"
+      ? "Supplier rate / 1,000"
+      : supplierCalcMode === "total"
+        ? "Supplier total charge"
+        : "Supplier rate / unit";
+  const clientRateLabel =
+    clientCalcMode === "per_1000"
+      ? "Client rate / 1,000"
+      : clientCalcMode === "total"
+        ? "Amount charged to client (total)"
+        : "Client rate / unit";
+  const quantityLabel =
+    selectedCategory === "Pamphlet distribution"
+      ? "Quantity (pamphlets)"
+      : selectedCategory === "Pamphlet printing"
+        ? "Quantity (copies)"
+        : "Quantity / sq ft";
   return (
     <Modal
       title={
@@ -1213,16 +1306,23 @@ export function MaintenanceEntryForm({
             defaultValue={expense?.date ?? isoToday()}
             required
           />
-          <FormSelect
-            label="Work category"
-            name="category"
-            options={categories.map((cat) => ({
-              value: cat,
-              label: cat === "Printing" ? "Banner printing" : cat,
-            }))}
-            defaultValue={expense?.category ?? category}
-            required
-          />
+          <label className="op-field">
+            <span>Work category</span>
+            <select
+              name="category"
+              value={category ?? selectedCategory}
+              onChange={(event) => handleCategoryChange(event.target.value)}
+              disabled={Boolean(category)}
+              required
+            >
+              <option value="">Select</option>
+              {categories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat === "Printing" ? "Banner printing" : cat}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <div className="op-form-grid">
           <label className="op-field">
@@ -1288,7 +1388,7 @@ export function MaintenanceEntryForm({
         <FormField label="Purpose / notes" name="purpose" defaultValue={expense?.purpose} />
         <div className="op-form-grid">
           <label className="op-field">
-            <span>Quantity / sq ft</span>
+            <span>{quantityLabel}</span>
             <input
               name="quantity"
               type="number"
@@ -1298,29 +1398,45 @@ export function MaintenanceEntryForm({
               onChange={(event) => setQuantity(Number(event.target.value))}
             />
           </label>
-          <FormSelect
-            label="Unit"
-            name="unit"
-            defaultValue={expense?.unit ?? "sq ft"}
-            options={[
-              { value: "sq ft", label: "Square feet" },
-              { value: "units", label: "Units" },
-              { value: "job", label: "Job" },
-            ]}
-          />
+          <label className="op-field">
+            <span>Unit</span>
+            <select name="unit" value={unit} onChange={(event) => setUnit(event.target.value)}>
+              <option value="sq ft">Square feet</option>
+              <option value="units">Units</option>
+              <option value="copies">Copies</option>
+              <option value="pamphlets">Pamphlets</option>
+              <option value="job">Job</option>
+            </select>
+          </label>
         </div>
         <div className="op-form-grid">
           <label className="op-field">
-            <span>Supplier rate / charge</span>
+            <span>Supplier calculation</span>
+            <select
+              value={supplierCalcMode}
+              onChange={(event) => setSupplierCalcMode(event.target.value as ExpenseCalcMode)}
+            >
+              {calcModeOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="op-field">
+            <span>{supplierRateLabel}</span>
             <input
               name="supplierRate"
               type="number"
               min="0"
               step="0.01"
-              value={supplierRate}
+              value={supplierRate || ""}
               onChange={(event) => setSupplierRate(event.target.value === "" ? 0 : Number(event.target.value))}
+              placeholder={supplierCalcMode === "per_1000" ? "e.g. 300" : supplierCalcMode === "total" ? "e.g. 25700" : "Rate"}
             />
           </label>
+        </div>
+        <div className="op-form-grid">
           <label className="op-field">
             <span>Discount (optional)</span>
             <input
@@ -1333,18 +1449,31 @@ export function MaintenanceEntryForm({
               placeholder="Discount amount"
             />
           </label>
+          <label className="op-field">
+            <span>Client calculation</span>
+            <select
+              value={clientCalcMode}
+              onChange={(event) => setClientCalcMode(event.target.value as ExpenseCalcMode)}
+            >
+              {calcModeOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <div className="op-form-grid">
           <label className="op-field">
-            <span>Amount charged to client</span>
+            <span>{clientRateLabel}</span>
             <input
-              name="clientBillingAmount"
+              name="clientRate"
               type="number"
               min="0"
               step="0.01"
-              value={clientBillingAmount || ""}
-              onChange={(event) => setClientBillingAmount(Number(event.target.value))}
-              placeholder="Client billing amount"
+              value={clientRate || ""}
+              onChange={(event) => setClientRate(event.target.value === "" ? 0 : Number(event.target.value))}
+              placeholder={clientCalcMode === "per_1000" ? "e.g. 300" : clientCalcMode === "total" ? "e.g. 29500" : "Client rate"}
             />
           </label>
         </div>
@@ -1360,14 +1489,33 @@ export function MaintenanceEntryForm({
           <span>Calculated net supplier bill</span>
           <strong>{money(calculatedAmount)}</strong>
           <small>
-            {quantity > 0
-              ? `${quantity} × ${money(supplierRate)}${discount > 0 ? ` - ${money(discount)} discount` : ""}`
-              : discount > 0
-                ? `${money(supplierRate)} - ${money(discount)} discount`
-                : "Enter quantity for quantity × rate, or use rate as the total"}
+            {supplierCalcMode === "per_1000"
+              ? quantity > 0
+                ? `(${quantity.toLocaleString("en-IN")} ÷ 1,000) × ${money(supplierRate)}${discount > 0 ? ` − ${money(discount)} discount` : ""}`
+                : "Enter quantity to calculate at rate per 1,000"
+              : supplierCalcMode === "total"
+                ? quantity > 0
+                  ? `${quantity.toLocaleString("en-IN")} ${unit || "units"} · ${money(supplierRate)} total (${money(roundCurrency((supplierRate / quantity) * 1000))}/1,000)${discount > 0 ? ` − ${money(discount)} discount` : ""}`
+                  : `${money(supplierRate)} lump sum${discount > 0 ? ` − ${money(discount)} discount` : ""}`
+                : quantity > 0
+                  ? `${quantity.toLocaleString("en-IN")} × ${money(supplierRate)}${discount > 0 ? ` − ${money(discount)} discount` : ""}`
+                  : discount > 0
+                    ? `${money(supplierRate)} − ${money(discount)} discount`
+                    : "Enter quantity for quantity × rate, or switch calculation to Total / lump sum"}
           </small>
           <span>Amount charged to client</span>
-          <strong>{money(clientBillingAmount)}</strong>
+          <strong>{money(calculatedClientAmount)}</strong>
+          {calculatedClientAmount > 0 && (
+            <small>
+              {clientCalcMode === "per_1000" && quantity > 0
+                ? `(${quantity.toLocaleString("en-IN")} ÷ 1,000) × ${money(clientRate)}`
+                : clientCalcMode === "total" && quantity > 0
+                  ? `${quantity.toLocaleString("en-IN")} ${unit || "units"} · ${money(clientRate)} total (${money(roundCurrency((clientRate / quantity) * 1000))}/1,000)`
+                  : clientCalcMode === "per_unit" && quantity > 0
+                    ? `${quantity.toLocaleString("en-IN")} × ${money(clientRate)}`
+                    : "Total billed to client"}
+            </small>
+          )}
           <span>Calculated profit</span>
           <strong className={calculatedProfit < 0 ? "op-loss" : "op-profit"}>
             {money(calculatedProfit)}

@@ -384,6 +384,8 @@ export type SelfExpenseItem = {
   amount: number;
 };
 
+export type ExpenseCalcMode = "per_unit" | "per_1000" | "total";
+
 export type BusinessExpense = {
   id: number;
   date: ISODate;
@@ -399,9 +401,12 @@ export type BusinessExpense = {
   quantity?: number;
   unit?: string;
   supplierRate?: number;
+  supplierCalcMode?: ExpenseCalcMode;
   discount?: number;
   amount: number;
   clientBillingAmount?: number;
+  clientRate?: number;
+  clientCalcMode?: ExpenseCalcMode;
   paidAmount?: number;
   paidDate?: ISODate;
   payments?: BusinessExpensePayment[];
