@@ -1671,6 +1671,7 @@ export function BillPaymentModal({
     reference: string,
     note: string,
     lossOptions?: { lossAmount: number; lossReason?: string },
+    tdsOptions?: { tdsAmount: number; tdsNote?: string },
   ) => void;
 }) {
   const balance = billBalance(bill);
@@ -1679,6 +1680,9 @@ export function BillPaymentModal({
   const [recordLoss, setRecordLoss] = useState(false);
   const [lossAmount, setLossAmount] = useState<number>(remainingUnpaid);
   const [lossReason, setLossReason] = useState("Client underpayment settlement / bad debt");
+  const [recordTds, setRecordTds] = useState(false);
+  const [tdsAmount, setTdsAmount] = useState<number>(remainingUnpaid);
+  const [tdsNote, setTdsNote] = useState("TDS deducted by client");
   const [date, setDate] = useState(isoToday());
   const [mode, setMode] = useState<PaymentMode>(bill.paymentMode || "Cash");
   const [reference, setReference] = useState("");
@@ -1694,14 +1698,20 @@ export function BillPaymentModal({
       recordLoss && lossAmount > 0
         ? { lossAmount: Math.min(lossAmount, remainingUnpaid), lossReason }
         : undefined;
-    save(date, payAmount, mode, reference, note, lossOpts);
+    const tdsOpts =
+      recordTds && tdsAmount > 0
+        ? { tdsAmount: Math.min(tdsAmount, remainingUnpaid), tdsNote: tdsNote.trim() }
+        : undefined;
+    save(date, payAmount, mode, reference, note, lossOpts, tdsOpts);
   };
 
   return (
     <Modal
       title={
         payAmount === 0
-          ? `Record Credit Note Settlement · INV-${String(bill.number).padStart(4, "0")}`
+          ? recordTds && !recordLoss
+            ? `Record TDS Deduction · INV-${String(bill.number).padStart(4, "0")}`
+            : `Record Credit Note Settlement · INV-${String(bill.number).padStart(4, "0")}`
           : `Record payment · INV-${String(bill.number).padStart(4, "0")}`
       }
       close={close}
@@ -1714,6 +1724,9 @@ export function BillPaymentModal({
           <b>{money(balance)}</b>
           {Boolean(bill.lossAmount && bill.lossAmount > 0) && (
             <span> · Previous Credit Note: <b style={{ color: "#c2410c" }}>{money(bill.lossAmount!)}</b></span>
+          )}
+          {Boolean(bill.tdsAmount && bill.tdsAmount > 0) && (
+            <span> · Previous TDS: <b style={{ color: "#1d4ed8" }}>{money(bill.tdsAmount!)}</b></span>
           )}
         </p>
         <div className="op-form-grid">
@@ -1736,10 +1749,11 @@ export function BillPaymentModal({
                 setPayAmount(val);
                 const rem = Math.max(0, balance - val);
                 if (rem > 0) {
-                  setLossAmount(rem);
-                  if (val === 0) setRecordLoss(true);
+                  if (!recordTds) setLossAmount(rem);
+                  if (!recordLoss) setTdsAmount(rem);
                 } else {
                   setRecordLoss(false);
+                  setRecordTds(false);
                 }
               }}
               min={0}
@@ -1850,6 +1864,72 @@ export function BillPaymentModal({
           </div>
         )}
 
+        {remainingUnpaid > 0 && (
+          <div
+            style={{
+              padding: "12px 14px",
+              borderRadius: "8px",
+              background: recordTds ? "#eff6ff" : "#f8faf9",
+              border: `1px solid ${recordTds ? "#bfdbfe" : "#e2e8f0"}`,
+              display: "grid",
+              gap: "8px",
+            }}
+          >
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                cursor: "pointer",
+                fontWeight: 600,
+                color: recordTds ? "#1e40af" : "#2d3748",
+                fontSize: "13px",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={recordTds}
+                onChange={(e) => {
+                  setRecordTds(e.target.checked);
+                  if (e.target.checked) {
+                    const avail = Math.max(0, remainingUnpaid - (recordLoss ? lossAmount : 0));
+                    setTdsAmount(avail);
+                  }
+                }}
+                style={{ width: "16px", height: "16px", accentColor: "#1d4ed8" }}
+              />
+              Record remaining balance of {money(Math.max(0, remainingUnpaid - (recordLoss ? lossAmount : 0)))} as TDS deducted
+            </label>
+            <small style={{ color: "#1e40af", margin: "-4px 0 0 24px", fontSize: "12px" }}>
+              TDS settles the client&apos;s balance and is tracked separately in Business Reports (not counted as a loss).
+            </small>
+            {recordTds && (
+              <div className="op-form-grid" style={{ marginTop: "4px" }}>
+                <label className="op-field">
+                  <span>TDS amount (₹)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={remainingUnpaid}
+                    value={tdsAmount}
+                    onChange={(e) => setTdsAmount(Math.max(0, Number(e.target.value)))}
+                    required
+                  />
+                </label>
+                <label className="op-field">
+                  <span>TDS note / section</span>
+                  <input
+                    type="text"
+                    value={tdsNote}
+                    onChange={(e) => setTdsNote(e.target.value)}
+                    placeholder="e.g. Section 194C / TDS deducted"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        )}
+
         <footer>
           <Button secondary onClick={close}>
             Cancel
@@ -1857,20 +1937,33 @@ export function BillPaymentModal({
           <Button
             type="submit"
             style={
-              payAmount === 0
+              payAmount === 0 && !recordTds
                 ? { background: "#c53030", borderColor: "#c53030", color: "white" }
-                : undefined
+                : recordTds && payAmount === 0
+                  ? { background: "#1d4ed8", borderColor: "#1d4ed8", color: "white" }
+                  : undefined
             }
           >
             {payAmount === 0 ? (
-              <>
-                <TrendingDown size={17} />
-                Save client loss
-              </>
-            ) : recordLoss ? (
+              recordTds && !recordLoss ? (
+                <>
+                  <Check size={17} />
+                  Save TDS deduction
+                </>
+              ) : (
+                <>
+                  <TrendingDown size={17} />
+                  Save client loss
+                </>
+              )
+            ) : recordTds || recordLoss ? (
               <>
                 <Check size={17} />
-                Save payment & record loss
+                {recordTds && recordLoss
+                  ? "Save payment, loss & TDS"
+                  : recordTds
+                    ? "Save payment & TDS"
+                    : "Save payment & record loss"}
               </>
             ) : (
               <>
@@ -2400,6 +2493,14 @@ export function CampaignBillModeModal({
                         <span style={{ color: "#54645f" }}>·</span>
                         <span style={{ color: "#c2410c", background: "#ffedd5", padding: "1px 6px", borderRadius: "10px", fontSize: "11px", fontWeight: 700 }}>
                           Credit Note: {money(b.lossAmount)}
+                        </span>
+                      </>
+                    ) : null}
+                    {b.tdsAmount ? (
+                      <>
+                        <span style={{ color: "#54645f" }}>·</span>
+                        <span style={{ color: "#1d4ed8", background: "#dbeafe", padding: "1px 6px", borderRadius: "10px", fontSize: "11px", fontWeight: 700 }}>
+                          TDS: {money(b.tdsAmount)}
                         </span>
                       </>
                     ) : null}
@@ -3224,6 +3325,12 @@ export function Invoice({
                     <b>−{money(bill.lossAmount)}</b>
                   </p>
                 ) : null}
+                {bill.tdsAmount ? (
+                  <p style={{ color: "#1d4ed8" }}>
+                    <span>TDS Deducted{bill.tdsNote ? ` (${bill.tdsNote})` : ""}</span>
+                    <b>−{money(bill.tdsAmount)}</b>
+                  </p>
+                ) : null}
                 <p style={{ borderTop: "2px solid #165b47", paddingTop: "6px" }}>
                   <span style={{ fontWeight: 700 }}>Balance Amount</span>
                   <strong style={{ color: balance > 0 ? "#b91c1c" : "#165b47", fontSize: "18px" }}>
@@ -3504,6 +3611,10 @@ export function BillReceipt({
   const [editLossAmount, setEditLossAmount] = useState<number | string>(bill.lossAmount ?? "");
   const [editLossReason, setEditLossReason] = useState<string>(bill.lossReason ?? "Client underpayment settlement");
   const [editLossDate, setEditLossDate] = useState<string>(bill.lossDate ?? paymentDate);
+  const [enableTds, setEnableTds] = useState<boolean>((bill.tdsAmount ?? 0) > 0);
+  const [editTdsAmount, setEditTdsAmount] = useState<number | string>(bill.tdsAmount ?? "");
+  const [editTdsNote, setEditTdsNote] = useState<string>(bill.tdsNote ?? "TDS deducted by client");
+  const [editTdsDate, setEditTdsDate] = useState<string>(bill.tdsDate ?? paymentDate);
 
   const handleOpenEdit = () => {
     setEditDate(paymentDate);
@@ -3515,6 +3626,10 @@ export function BillReceipt({
     setEditLossAmount(bill.lossAmount ?? "");
     setEditLossReason(bill.lossReason ?? "Client underpayment settlement");
     setEditLossDate(bill.lossDate ?? paymentDate);
+    setEnableTds((bill.tdsAmount ?? 0) > 0);
+    setEditTdsAmount(bill.tdsAmount ?? "");
+    setEditTdsNote(bill.tdsNote ?? "TDS deducted by client");
+    setEditTdsDate(bill.tdsDate ?? paymentDate);
     setIsEditing(true);
   };
 
@@ -3523,6 +3638,7 @@ export function BillReceipt({
     if (!onUpdateBill) return;
     const numAmount = Number(editAmount) || 0;
     const activeLoss = enableLoss ? (Number(editLossAmount) || 0) : 0;
+    const activeTds = enableTds ? (Number(editTdsAmount) || 0) : 0;
     const netBillTotal = bill.total + (bill.previousBalance ?? 0);
     if (activePayment) {
       let updatedPayments = bill.payments.map((p) =>
@@ -3531,7 +3647,7 @@ export function BillReceipt({
           : p
       );
       const rawPaid = bill.advanceReceived + updatedPayments.reduce((sum, p) => sum + p.amount, 0);
-      let excess = Math.max(0, (rawPaid + activeLoss) - netBillTotal);
+      let excess = Math.max(0, (rawPaid + activeLoss + activeTds) - netBillTotal);
       if (excess > 0) {
         updatedPayments = updatedPayments.map((p) => {
           if (p.id === activePayment.id) {
@@ -3543,25 +3659,28 @@ export function BillReceipt({
         }).filter((p) => p.amount > 0);
       }
       const newPaid = bill.advanceReceived + updatedPayments.reduce((sum, p) => sum + p.amount, 0);
-      const remaining = Math.max(0, netBillTotal - newPaid - activeLoss);
+      const remaining = Math.max(0, netBillTotal - newPaid - activeLoss - activeTds);
       const updatedBill: Bill = {
         ...bill,
         payments: updatedPayments,
         lossAmount: activeLoss > 0 ? activeLoss : undefined,
         lossReason: activeLoss > 0 ? editLossReason.trim() : undefined,
         lossDate: activeLoss > 0 ? editLossDate : undefined,
+        tdsAmount: activeTds > 0 ? activeTds : undefined,
+        tdsNote: activeTds > 0 ? (editTdsNote.trim() || undefined) : undefined,
+        tdsDate: activeTds > 0 ? editTdsDate : undefined,
         status: remaining === 0 ? "Paid" : "Pending",
       };
       onUpdateBill(updatedBill);
     } else {
       let adv = numAmount;
       const otherPaymentsSum = (bill.payments ?? []).reduce((sum, p) => sum + p.amount, 0);
-      let excess = Math.max(0, (adv + otherPaymentsSum + activeLoss) - netBillTotal);
+      let excess = Math.max(0, (adv + otherPaymentsSum + activeLoss + activeTds) - netBillTotal);
       if (excess > 0) {
         adv = Math.max(0, adv - excess);
       }
       const newPaid = adv + otherPaymentsSum;
-      const remaining = Math.max(0, netBillTotal - newPaid - activeLoss);
+      const remaining = Math.max(0, netBillTotal - newPaid - activeLoss - activeTds);
       const updatedBill: Bill = {
         ...bill,
         advanceReceived: adv,
@@ -3570,6 +3689,9 @@ export function BillReceipt({
         lossAmount: activeLoss > 0 ? activeLoss : undefined,
         lossReason: activeLoss > 0 ? editLossReason.trim() : undefined,
         lossDate: activeLoss > 0 ? editLossDate : undefined,
+        tdsAmount: activeTds > 0 ? activeTds : undefined,
+        tdsNote: activeTds > 0 ? (editTdsNote.trim() || undefined) : undefined,
+        tdsDate: activeTds > 0 ? editTdsDate : undefined,
         status: remaining === 0 ? "Paid" : "Pending",
       };
       onUpdateBill(updatedBill);
@@ -3714,7 +3836,9 @@ export function BillReceipt({
                         const currentOtherPaid = activePayment
                           ? bill.advanceReceived + bill.payments.filter((p) => p.id !== activePayment.id).reduce((sum, p) => sum + p.amount, 0)
                           : (bill.payments ?? []).reduce((sum, p) => sum + p.amount, 0);
-                        const estRemaining = Math.max(0, bill.total - currentOtherPaid - (Number(editAmount) || 0));
+                        const netBillTotal = bill.total + (bill.previousBalance ?? 0);
+                        const activeTds = enableTds ? (Number(editTdsAmount) || 0) : 0;
+                        const estRemaining = Math.max(0, netBillTotal - currentOtherPaid - (Number(editAmount) || 0) - activeTds);
                         setEditLossAmount(estRemaining);
                       }
                     }}
@@ -3757,6 +3881,85 @@ export function BillReceipt({
                     </label>
                     <small style={{ color: "#c2410c", fontSize: "11px", fontWeight: 600 }}>
                       * Credit Note settlement will be recorded and shown on receipt.
+                    </small>
+                  </div>
+                )}
+              </div>
+
+              <div
+                style={{
+                  marginTop: "8px",
+                  padding: "12px",
+                  background: enableTds ? "#eff6ff" : "#f8fafc",
+                  border: enableTds ? "1px solid #bfdbfe" : "1px solid #e2e8f0",
+                  borderRadius: "8px",
+                }}
+              >
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    fontWeight: 700,
+                    fontSize: "13px",
+                    color: enableTds ? "#1e40af" : "#475569",
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={enableTds}
+                    onChange={(e) => {
+                      setEnableTds(e.target.checked);
+                      if (e.target.checked && (!editTdsAmount || Number(editTdsAmount) <= 0)) {
+                        const currentOtherPaid = activePayment
+                          ? bill.advanceReceived + bill.payments.filter((p) => p.id !== activePayment.id).reduce((sum, p) => sum + p.amount, 0)
+                          : (bill.payments ?? []).reduce((sum, p) => sum + p.amount, 0);
+                        const netBillTotal = bill.total + (bill.previousBalance ?? 0);
+                        const activeLoss = enableLoss ? (Number(editLossAmount) || 0) : 0;
+                        const estRemaining = Math.max(0, netBillTotal - currentOtherPaid - (Number(editAmount) || 0) - activeLoss);
+                        setEditTdsAmount(estRemaining);
+                      }
+                    }}
+                  />
+                  Record / Adjust TDS on this bill
+                </label>
+
+                {enableTds && (
+                  <div style={{ marginTop: "10px", display: "flex", flexDirection: "column", gap: "10px" }}>
+                    <div className="op-form-grid" style={{ gap: "12px" }}>
+                      <label className="op-field">
+                        <span style={{ color: "#1d4ed8" }}>TDS Amount (₹)</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={editTdsAmount}
+                          onChange={(e) => setEditTdsAmount(Math.max(0, Number(e.target.value)))}
+                          placeholder="Remaining amount deducted as TDS"
+                          required={enableTds}
+                        />
+                      </label>
+                      <label className="op-field">
+                        <span style={{ color: "#1d4ed8" }}>TDS Date</span>
+                        <input
+                          type="date"
+                          value={editTdsDate}
+                          onChange={(e) => setEditTdsDate(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <label className="op-field">
+                      <span style={{ color: "#1d4ed8" }}>TDS Note / Section</span>
+                      <input
+                        type="text"
+                        value={editTdsNote}
+                        onChange={(e) => setEditTdsNote(e.target.value)}
+                        placeholder="e.g. Section 194C / TDS deducted by client"
+                      />
+                    </label>
+                    <small style={{ color: "#1d4ed8", fontSize: "11px", fontWeight: 600 }}>
+                      * TDS deduction settles the unpaid balance, shows on the receipt, and appears in Business Reports.
                     </small>
                   </div>
                 )}
@@ -3856,6 +4059,12 @@ export function BillReceipt({
                 <b>−{money(bill.lossAmount)}</b>
               </p>
             ) : null}
+            {bill.tdsAmount ? (
+              <p style={{ color: "#1d4ed8" }}>
+                <span>TDS Deducted{bill.tdsNote ? ` (${bill.tdsNote})` : ""}</span>
+                <b>−{money(bill.tdsAmount)}</b>
+              </p>
+            ) : null}
             <p style={{ borderTop: "2px solid #165b47", paddingTop: "6px" }}>
               <span style={{ fontWeight: 700 }}>Balance Amount</span>
               <strong style={{ color: balance > 0 ? "#b91c1c" : "#165b47", fontSize: "18px" }}>
@@ -3868,7 +4077,13 @@ export function BillReceipt({
               <p>
                 <b>Payment Status:</b>{" "}
                 {balance === 0
-                  ? (bill.lossAmount ? "Settled (Fully Paid with Credit Note)" : "Fully Paid")
+                  ? (bill.lossAmount && bill.tdsAmount
+                      ? "Settled (Paid with TDS & Credit Note)"
+                      : bill.tdsAmount
+                        ? "Settled (Fully Paid with TDS)"
+                        : bill.lossAmount
+                          ? "Settled (Fully Paid with Credit Note)"
+                          : "Fully Paid")
                   : "Partial Payment"}
               </p>
               {paymentNote && (

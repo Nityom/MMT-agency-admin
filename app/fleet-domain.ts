@@ -240,6 +240,9 @@ export type Bill = {
   lossAmount?: number;
   lossReason?: string;
   lossDate?: ISODate;
+  tdsAmount?: number;
+  tdsNote?: string;
+  tdsDate?: ISODate;
   facilities?: QuotationFacility[];
   previousBalance?: number;
   previousBalanceNote?: string;
@@ -294,6 +297,9 @@ export type ClientReceipt = {
   lossAmount?: number;
   lossReason?: string;
   lossDate?: ISODate;
+  tdsAmount?: number;
+  tdsNote?: string;
+  tdsDate?: ISODate;
 };
 
 export function nextReceiptNumber(receipts: ClientReceipt[] = [], fallback = 1): number {
@@ -334,6 +340,9 @@ export type OtherBill = {
   lossAmount?: number;
   lossReason?: string;
   lossDate?: ISODate;
+  tdsAmount?: number;
+  tdsNote?: string;
+  tdsDate?: ISODate;
   previousBalance?: number;
   previousBalanceNote?: string;
   carriedFromBillNumbers?: number[];

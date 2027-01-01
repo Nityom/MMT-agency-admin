@@ -31,32 +31,33 @@ export const fmt = (date: string) => date ? new Date(`${date}T00:00:00`).toLocal
 
 export const billPaid = (bill: Bill | OtherBill) => {
   const rawPaid = ("advanceReceived" in bill ? bill.advanceReceived : 0) + (bill.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0);
-  const creditNote = bill.lossAmount ?? 0;
+  const settledDeductions = (bill.lossAmount ?? 0) + (bill.tdsAmount ?? 0);
   const netTotal = bill.total + (bill.previousBalance ?? 0);
-  if (creditNote > 0 && (rawPaid + creditNote) > netTotal) {
-    return Math.max(0, netTotal - creditNote);
+  if (settledDeductions > 0 && (rawPaid + settledDeductions) > netTotal) {
+    return Math.max(0, netTotal - settledDeductions);
   }
   return rawPaid;
 };
 export const billLoss = (bill: Bill | OtherBill) => bill.lossAmount ?? 0;
+export const billTds = (bill: Bill | OtherBill) => bill.tdsAmount ?? 0;
 export const billBalance = (bill: Bill | OtherBill) => {
   if (bill.carriedToBillNumber) return 0;
   const prev = bill.previousBalance ?? 0;
-  return Math.max(0, bill.total + prev - billPaid(bill) - billLoss(bill));
+  return Math.max(0, bill.total + prev - billPaid(bill) - billLoss(bill) - billTds(bill));
 };
 export const otherBillPaid = (bill: OtherBill) => {
   const rawPaid = bill.payments.reduce((sum, payment) => sum + payment.amount, 0);
-  const creditNote = bill.lossAmount ?? 0;
+  const settledDeductions = (bill.lossAmount ?? 0) + (bill.tdsAmount ?? 0);
   const netTotal = bill.total + (bill.previousBalance ?? 0);
-  if (creditNote > 0 && (rawPaid + creditNote) > netTotal) {
-    return Math.max(0, netTotal - creditNote);
+  if (settledDeductions > 0 && (rawPaid + settledDeductions) > netTotal) {
+    return Math.max(0, netTotal - settledDeductions);
   }
   return rawPaid;
 };
 export const otherBillBalance = (bill: OtherBill) => {
   if (bill.carriedToBillNumber) return 0;
   const prev = bill.previousBalance ?? 0;
-  return Math.max(0, bill.total + prev - otherBillPaid(bill) - billLoss(bill));
+  return Math.max(0, bill.total + prev - otherBillPaid(bill) - billLoss(bill) - billTds(bill));
 };
 export const otherBillCost = (bill: OtherBill) => bill.items.reduce((sum, item) => sum + (item.costAmount ?? item.quantity * (item.costRate ?? 0)), 0);
 export const otherBillProfit = (bill: OtherBill) => bill.total - otherBillCost(bill);
@@ -109,15 +110,23 @@ export const clientOverallBalance = (store: FleetStore, clientId: number) => {
   const unbilledLoss = clientReceipts
     .filter((r) => r.status !== "Billed" && !r.billId && r.lossAmount)
     .reduce((sum, r) => sum + (r.lossAmount || 0), 0);
+  const unbilledTds = clientReceipts
+    .filter((r) => r.status !== "Billed" && !r.billId && r.tdsAmount)
+    .reduce((sum, r) => sum + (r.tdsAmount || 0), 0);
   const loss =
     clientBills.reduce((sum, bill) => sum + billLoss(bill), 0) +
     clientOtherBills.reduce((sum, bill) => sum + billLoss(bill), 0) +
     unbilledLoss;
-  const balance = billed - received - loss;
+  const tds =
+    clientBills.reduce((sum, bill) => sum + billTds(bill), 0) +
+    clientOtherBills.reduce((sum, bill) => sum + billTds(bill), 0) +
+    unbilledTds;
+  const balance = billed - received - loss - tds;
   return {
     billed,
     received,
     loss,
+    tds,
     balance,
     outstanding: Math.max(0, balance),
     billCount: clientBills.length,

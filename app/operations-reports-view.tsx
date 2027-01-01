@@ -43,6 +43,7 @@ import {
   billBalance,
   billLoss,
   billPaid,
+  billTds,
   calcEmployeeSettlement,
   clientCategories,
   clientOverallBalance,
@@ -2344,6 +2345,43 @@ export function ReportsView({
             const periodLosses = reportBills.reduce((sum, b) => sum + billLoss(b), 0);
             const periodLossCount = reportBills.filter((b) => billLoss(b) > 0).length;
             const allTimeLosses = store.bills.reduce((sum, b) => sum + billLoss(b), 0) + store.otherBills.reduce((sum, b) => sum + billLoss(b), 0);
+            const allTdsEntries = [
+              ...store.bills
+                .filter((b) => billTds(b) > 0)
+                .map((b) => ({
+                  key: `bill-${b.id}`,
+                  date: b.tdsDate || b.billDate,
+                  clientName: b.client.firmName,
+                  refLabel: `INV-${String(b.number).padStart(4, "0")}`,
+                  note: b.tdsNote || "TDS deducted",
+                  amount: billTds(b),
+                })),
+              ...store.otherBills
+                .filter((b) => billTds(b) > 0)
+                .map((b) => ({
+                  key: `other-${b.id}`,
+                  date: b.tdsDate || b.billDate,
+                  clientName: b.client.firmName,
+                  refLabel: `OTH-${String(b.number).padStart(4, "0")}`,
+                  note: b.tdsNote || "TDS deducted",
+                  amount: billTds(b),
+                })),
+              ...(store.receipts ?? [])
+                .filter((r) => r.status !== "Billed" && !r.billId && (r.tdsAmount ?? 0) > 0)
+                .map((r) => ({
+                  key: `receipt-${r.id}`,
+                  date: r.tdsDate || r.receiptDate,
+                  clientName: r.client.firmName,
+                  refLabel: `REC-${String(r.number).padStart(4, "0")}`,
+                  note: r.tdsNote || "TDS deducted",
+                  amount: r.tdsAmount ?? 0,
+                })),
+            ].sort((a, b) => b.date.localeCompare(a.date));
+            const allTimeTds = allTdsEntries.reduce((sum, item) => sum + item.amount, 0);
+            const periodTdsEntries = allTdsEntries.filter(
+              (item) => item.date >= reportStart && item.date <= reportEnd,
+            );
+            const periodTds = periodTdsEntries.reduce((sum, item) => sum + item.amount, 0);
             const netProfit = reportRevenue - reportTotalExpenses - periodLosses;
             return (
               <>
@@ -2374,6 +2412,12 @@ export function ReportsView({
                     value={money(periodLosses)}
                     detail={`${periodLossCount} written off bills · All-time: ${money(allTimeLosses)}`}
                     icon={TrendingDown}
+                  />
+                  <Metric
+                    label="TDS Deducted"
+                    value={money(periodTds)}
+                    detail={`${periodTdsEntries.length} TDS entries · All-time: ${money(allTimeTds)}`}
+                    icon={ReceiptText}
                   />
                   <Metric
                     label="Real Net Profit"
@@ -2414,6 +2458,46 @@ export function ReportsView({
                     })}
                     {store.clients.every((client) => clientOverallBalance(store, client.id).loss === 0) && (
                       <p style={{ color: "#6b7280", fontStyle: "italic", fontSize: "13px" }}>No client losses recorded yet.</p>
+                    )}
+                  </article>
+                  <article className="op-panel">
+                    <h2>TDS Summary (Tax Deducted at Source)</h2>
+                    {periodTdsEntries.length > 0 ? (
+                      <>
+                        {periodTdsEntries.map((item) => (
+                          <p key={item.key}>
+                            <b>
+                              {item.clientName}
+                              <small style={{ display: "block", fontWeight: 400, color: "#64748b", fontSize: "11px" }}>
+                                {item.refLabel} · {fmt(item.date)} · {item.note}
+                              </small>
+                            </b>
+                            <span style={{ color: "#1d4ed8", fontWeight: 700 }}>{money(item.amount)}</span>
+                          </p>
+                        ))}
+                        <p style={{ borderTop: "1px dashed #cbd5e1", paddingTop: "8px" }}>
+                          <b>Total TDS in period</b>
+                          <span style={{ color: "#1d4ed8", fontWeight: 700 }}>{money(periodTds)}</span>
+                        </p>
+                        {allTimeTds !== periodTds && (
+                          <p>
+                            <b>All-time TDS deducted</b>
+                            <span style={{ color: "#1e40af", fontWeight: 700 }}>{money(allTimeTds)}</span>
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <p style={{ color: "#6b7280", fontStyle: "italic", fontSize: "13px" }}>
+                          No TDS deductions recorded in this period.
+                        </p>
+                        {allTimeTds > 0 && (
+                          <p>
+                            <b>All-time TDS deducted</b>
+                            <span style={{ color: "#1e40af", fontWeight: 700 }}>{money(allTimeTds)}</span>
+                          </p>
+                        )}
+                      </>
                     )}
                   </article>
             <article className="op-panel">

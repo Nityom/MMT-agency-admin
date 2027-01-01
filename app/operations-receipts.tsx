@@ -75,6 +75,10 @@ export function ClientReceiptFormModal({
   const [lossAmount, setLossAmount] = useState<number | string>(receipt?.lossAmount ?? "");
   const [lossReason, setLossReason] = useState<string>(receipt?.lossReason ?? "Client underpayment settlement");
   const [lossDate, setLossDate] = useState<string>(receipt?.lossDate ?? (receipt?.receiptDate ?? isoToday()));
+  const [enableTds, setEnableTds] = useState<boolean>((receipt?.tdsAmount ?? 0) > 0);
+  const [tdsAmount, setTdsAmount] = useState<number | string>(receipt?.tdsAmount ?? "");
+  const [tdsNote, setTdsNote] = useState<string>(receipt?.tdsNote ?? "TDS deducted by client");
+  const [tdsDate, setTdsDate] = useState<string>(receipt?.tdsDate ?? (receipt?.receiptDate ?? isoToday()));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,6 +107,7 @@ export function ClientReceiptFormModal({
       nextReceiptNumber(store.receipts ?? [], store.nextReceiptNumber ?? 1);
 
     const activeLoss = enableLoss ? (Number(lossAmount) || 0) : 0;
+    const activeTds = enableTds ? (Number(tdsAmount) || 0) : 0;
 
     const savedReceipt: ClientReceipt = {
       id: receipt?.id ?? nextId(store.receipts ?? []),
@@ -120,6 +125,9 @@ export function ClientReceiptFormModal({
       lossAmount: activeLoss > 0 ? activeLoss : undefined,
       lossReason: activeLoss > 0 ? lossReason.trim() : undefined,
       lossDate: activeLoss > 0 ? lossDate : undefined,
+      tdsAmount: activeTds > 0 ? activeTds : undefined,
+      tdsNote: activeTds > 0 ? (tdsNote.trim() || undefined) : undefined,
+      tdsDate: activeTds > 0 ? tdsDate : undefined,
     };
 
     save(savedReceipt);
@@ -353,6 +361,74 @@ export function ClientReceiptFormModal({
           )}
         </div>
 
+        <div
+          style={{
+            marginTop: "6px",
+            padding: "12px",
+            background: enableTds ? "#eff6ff" : "#f8fafc",
+            border: enableTds ? "1px solid #bfdbfe" : "1px solid #e2e8f0",
+            borderRadius: "8px",
+          }}
+        >
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              fontWeight: 700,
+              fontSize: "13px",
+              color: enableTds ? "#1e40af" : "#475569",
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={enableTds}
+              onChange={(e) => setEnableTds(e.target.checked)}
+            />
+            Record / Adjust TDS for this client receipt
+          </label>
+
+          {enableTds && (
+            <div style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div className="op-form-grid" style={{ gap: "12px" }}>
+                <label className="op-field">
+                  <span style={{ color: "#1d4ed8" }}>TDS Amount (₹)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={tdsAmount}
+                    onChange={(e) => setTdsAmount(Math.max(0, Number(e.target.value)))}
+                    placeholder="Remaining amount deducted as TDS"
+                    required={enableTds}
+                  />
+                </label>
+                <label className="op-field">
+                  <span style={{ color: "#1d4ed8" }}>TDS Date</span>
+                  <input
+                    type="date"
+                    value={tdsDate}
+                    onChange={(e) => setTdsDate(e.target.value)}
+                  />
+                </label>
+              </div>
+              <label className="op-field">
+                <span style={{ color: "#1d4ed8" }}>TDS Note / Section</span>
+                <input
+                  type="text"
+                  value={tdsNote}
+                  onChange={(e) => setTdsNote(e.target.value)}
+                  placeholder="e.g. Section 194C / TDS deducted by client"
+                />
+              </label>
+              <small style={{ color: "#1d4ed8", fontSize: "11px", fontWeight: 600 }}>
+                * TDS deduction will be recorded, shown on receipt, and summarized in Business Reports.
+              </small>
+            </div>
+          )}
+        </div>
+
         <footer
           style={{
             marginTop: "8px",
@@ -545,6 +621,12 @@ export function ClientReceiptViewModal({
               <p style={{ color: "#c2410c" }}>
                 <span>Credit Note ({receipt.lossReason || "Settlement"})</span>
                 <b>{money(receipt.lossAmount)}</b>
+              </p>
+            ) : null}
+            {receipt.tdsAmount ? (
+              <p style={{ color: "#1d4ed8" }}>
+                <span>TDS Deducted{receipt.tdsNote ? ` (${receipt.tdsNote})` : ""}</span>
+                <b>{money(receipt.tdsAmount)}</b>
               </p>
             ) : null}
             {receipt.status === "Billed" && receipt.billNumber && (

@@ -48,6 +48,7 @@ export function ClientLedgerPrintModal({
     amount: number | null;
     isCredit: boolean;
     isLoss?: boolean;
+    isTds?: boolean;
   }[];
   close: () => void;
 }) {
@@ -110,6 +111,12 @@ export function ClientLedgerPrintModal({
                 <strong style={{ color: "#c2410c" }}>{money(overall.loss)}</strong>
               </p>
             )}
+            {overall.tds > 0 && (
+              <p>
+                <span>Total TDS Deducted</span>
+                <strong style={{ color: "#1d4ed8" }}>{money(overall.tds)}</strong>
+              </p>
+            )}
             <p>
               <span>Outstanding Balance</span>
               <strong style={{ color: overall.outstanding > 0 ? "#9a493d" : "#1f6a53" }}>
@@ -146,6 +153,10 @@ export function ClientLedgerPrintModal({
                         <span style={{ color: "#c2410c", fontWeight: 700, background: "#ffedd5", padding: "1px 6px", borderRadius: "4px" }}>
                           Credit Note
                         </span>
+                      ) : item.isTds ? (
+                        <span style={{ color: "#1d4ed8", fontWeight: 700, background: "#dbeafe", padding: "1px 6px", borderRadius: "4px" }}>
+                          TDS
+                        </span>
                       ) : (
                         item.status
                       )}
@@ -158,6 +169,10 @@ export function ClientLedgerPrintModal({
                         item.isLoss ? (
                           <span style={{ color: "#c2410c", fontWeight: 700 }}>
                             −{money(Math.abs(item.amount))} (Credit Note)
+                          </span>
+                        ) : item.isTds ? (
+                          <span style={{ color: "#1d4ed8", fontWeight: 700 }}>
+                            −{money(Math.abs(item.amount))} (TDS)
                           </span>
                         ) : (
                           money(Math.abs(item.amount))
@@ -377,6 +392,8 @@ export function ClientLedgerModal({
       status: r.status === "Billed" ? "Billed" : "Received",
       amount: -r.amount,
       isCredit: true,
+      isLoss: false,
+      isTds: false,
       bill: undefined as Bill | undefined,
       payment: null as Bill["payments"][number] | null,
       isAdvance: false,
@@ -393,6 +410,26 @@ export function ClientLedgerModal({
             amount: -r.lossAmount,
             isCredit: true,
             isLoss: true,
+            isTds: false,
+            bill: undefined as Bill | undefined,
+            payment: null as Bill["payments"][number] | null,
+            isAdvance: false,
+            clientReceipt: r,
+          },
+        ]
+      : []),
+    ...(r.tdsAmount && r.tdsAmount > 0 && r.status !== "Billed"
+      ? [
+          {
+            key: `receipt-tds-${r.id}`,
+            date: r.tdsDate || r.receiptDate,
+            type: `TDS Deducted (Receipt REC-${String(r.number).padStart(4, "0")})`,
+            detail: `${r.tdsNote || "TDS deducted by client"} · Tax deducted at source`,
+            status: "TDS",
+            amount: -r.tdsAmount,
+            isCredit: true,
+            isLoss: false,
+            isTds: true,
             bill: undefined as Bill | undefined,
             payment: null as Bill["payments"][number] | null,
             isAdvance: false,
@@ -493,6 +530,43 @@ export function ClientLedgerModal({
       amount: -(bill.lossAmount ?? 0),
       isCredit: true,
       isLoss: true,
+      isTds: false,
+      bill: undefined as Bill | undefined,
+      payment: null as Bill["payments"][number] | null,
+      isAdvance: false,
+      clientReceipt: undefined as ClientReceipt | undefined,
+    }));
+
+  const tdsRows = filteredBills
+    .filter((bill) => (bill.tdsAmount ?? 0) > 0 && inRange(bill.tdsDate || bill.billDate))
+    .map((bill) => ({
+      key: `tds-${bill.id}`,
+      date: bill.tdsDate || bill.billDate,
+      type: `TDS Deducted (INV-${String(bill.number).padStart(4, "0")})`,
+      detail: `${bill.tdsNote || "TDS deducted by client"} · Tax deducted at source`,
+      status: "TDS",
+      amount: -(bill.tdsAmount ?? 0),
+      isCredit: true,
+      isLoss: false,
+      isTds: true,
+      bill,
+      payment: null as Bill["payments"][number] | null,
+      isAdvance: false,
+      clientReceipt: undefined as ClientReceipt | undefined,
+    }));
+
+  const otherBillTdsRows = filteredOtherBills
+    .filter((bill) => (bill.tdsAmount ?? 0) > 0 && inRange(bill.tdsDate || bill.billDate))
+    .map((bill) => ({
+      key: `othertds-${bill.id}`,
+      date: bill.tdsDate || bill.billDate,
+      type: `TDS Deducted (OTH-${String(bill.number).padStart(4, "0")})`,
+      detail: `${bill.tdsNote || "TDS deducted by client"} · Tax deducted at source`,
+      status: "TDS",
+      amount: -(bill.tdsAmount ?? 0),
+      isCredit: true,
+      isLoss: false,
+      isTds: true,
       bill: undefined as Bill | undefined,
       payment: null as Bill["payments"][number] | null,
       isAdvance: false,
@@ -511,6 +585,7 @@ export function ClientLedgerModal({
         amount: -payment.amount,
         isCredit: true,
         isLoss: false,
+        isTds: false,
         bill: undefined as Bill | undefined,
         payment: null as Bill["payments"][number] | null,
         isAdvance: false,
@@ -519,13 +594,15 @@ export function ClientLedgerModal({
   );
 
   const timeline = [
-    ...billRows.map((r) => ({ ...r, isLoss: false, clientReceipt: undefined as ClientReceipt | undefined })),
-    ...otherBillRows.map((r) => ({ ...r, isLoss: false, clientReceipt: undefined as ClientReceipt | undefined })),
-    ...paymentRows.map((r) => ({ ...r, isLoss: false })),
+    ...billRows.map((r) => ({ ...r, isLoss: false, isTds: false, clientReceipt: undefined as ClientReceipt | undefined })),
+    ...otherBillRows.map((r) => ({ ...r, isLoss: false, isTds: false, clientReceipt: undefined as ClientReceipt | undefined })),
+    ...paymentRows.map((r) => ({ ...r, isLoss: false, isTds: false })),
     ...otherBillPaymentRows,
-    ...receiptRows.map((r) => ({ ...r, isLoss: false })),
-    ...lossRows,
+    ...receiptRows,
+    ...lossRows.map((r) => ({ ...r, isTds: false })),
     ...otherBillLossRows,
+    ...tdsRows,
+    ...otherBillTdsRows,
     ...attendanceRecords.map((a) => ({
       key: a.key,
       date: a.date,
@@ -535,6 +612,7 @@ export function ClientLedgerModal({
       amount: null as number | null,
       isCredit: false,
       isLoss: false,
+      isTds: false,
       bill: undefined as Bill | undefined,
       payment: null as Bill["payments"][number] | null,
       isAdvance: false,
@@ -580,6 +658,12 @@ export function ClientLedgerModal({
               <p>
                 <span>Total Credit Notes</span>
                 <b style={{ color: "#c2410c" }}>{money(overall.loss)}</b>
+              </p>
+            )}
+            {overall.tds > 0 && (
+              <p>
+                <span>Total TDS Deducted</span>
+                <b style={{ color: "#1d4ed8" }}>{money(overall.tds)}</b>
               </p>
             )}
             <p>
@@ -693,7 +777,14 @@ export function ClientLedgerModal({
                               borderColor: "#fed7aa",
                               fontWeight: 700,
                             }
-                          : undefined
+                          : item.isTds
+                            ? {
+                                background: "#dbeafe",
+                                color: "#1d4ed8",
+                                borderColor: "#bfdbfe",
+                                fontWeight: 700,
+                              }
+                            : undefined
                       }
                     >
                       {item.status}
@@ -706,7 +797,12 @@ export function ClientLedgerModal({
                               color: "#c2410c",
                               fontWeight: 700,
                             }
-                          : undefined
+                          : item.isTds
+                            ? {
+                                color: "#1d4ed8",
+                                fontWeight: 700,
+                              }
+                            : undefined
                       }
                     >
                       {item.amount === null ? (
@@ -728,7 +824,7 @@ export function ClientLedgerModal({
                           <FileText size={16} />
                         </button>
                       )}
-                      {item.isCredit && !item.isLoss && item.bill && (
+                      {item.isCredit && !item.isLoss && !item.isTds && item.bill && (
                         <button
                           className="op-icon"
                           title="Print payment receipt"
