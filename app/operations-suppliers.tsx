@@ -1,6 +1,7 @@
 import {
   Banknote, Check, ChevronDown, Pencil, Plus, Printer, ReceiptText, Search, Trash2, UserRound, WalletCards, X
 } from "lucide-react";
+import Image from "next/image";
 import { FormEvent, useState } from "react";
 import { BusinessExpenseCategory, FleetStore, PaymentMode } from "./fleet-domain";
 import { Button, FormField, FormSelect, MaintenancePaymentReceiptModal, Modal } from "./operations-components";
@@ -153,6 +154,7 @@ export function SupplierLedgerPrint({ store, supplierName, records, payments, cl
 }
 
 function AscendingSupplierLedgerPrint({
+  store,
   supplierName,
   phone,
   address,
@@ -162,6 +164,7 @@ function AscendingSupplierLedgerPrint({
   payments,
   close,
 }: {
+  store: FleetStore;
   supplierName: string;
   phone?: string;
   address?: string;
@@ -192,49 +195,71 @@ function AscendingSupplierLedgerPrint({
             Print / PDF
           </Button>
         </div>
-        <article className="op-supplier-ledger-sheet">
-          <header>
-            <div>
-              <h1>{supplierName}</h1>
-              {(phone || address) && (
-                <p style={{ margin: "2px 0 4px", fontSize: "13px", color: "#475569" }}>
-                  {[phone ? `Phone: ${phone}` : "", address ? `Address: ${address}` : ""].filter(Boolean).join(" · ")}
-                </p>
-              )}
-              <p>Supplier ledger · {from && to ? `${fmt(from)} to ${fmt(to)}` : "All Time"} · {fmt(isoToday())}</p>
-            </div>
-            <strong>
-              {money(balance)}
-              <small>{balance < 0 ? "Advance credit" : "Amount payable"}</small>
-            </strong>
-          </header>
-          <table className="op-supplier-ledger-table op-supplier-ledger-summary">
-            <thead>
-              <tr>
-                <th>Supplier charges</th>
-                <th>Bulk paid</th>
-                <th>Client amount</th>
-                <th>Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>{money(charges)}</td>
-                <td>{money(paid)}</td>
-                <td>{money(clientAmount)}</td>
-                <td>{money(balance)}</td>
-              </tr>
-            </tbody>
-          </table>
-          <table className="op-supplier-ledger-table">
+        <article className="invoice-sheet op-client-statement-sheet">
+          <InvoiceHeader
+            title="SUPPLIER STATEMENT OF ACCOUNT & LEDGER"
+            badge="SUPPLIER LEDGER"
+            company={store.company}
+          />
+          <section className="invoice-meta">
+            <p>
+              <b>Statement Period</b>
+              <br />
+              {from && to ? `${fmt(from)} to ${fmt(to)}` : "All Time"}
+            </p>
+            <p>
+              <b>Statement Date</b>
+              <br />
+              {fmt(isoToday())}
+            </p>
+            <p className="invoice-bill-to">
+              <b>Supplier / Party</b>
+              <br />
+              <strong>{supplierName}</strong>
+              <br />
+              <span>
+                {phone || "No phone"}
+                {address ? (
+                  <>
+                    <br />
+                    {address}
+                  </>
+                ) : null}
+              </span>
+            </p>
+          </section>
+
+          <section className="op-client-print-summary">
+            <p>
+              <span>Supplier Charges</span>
+              <strong>{money(charges)}</strong>
+            </p>
+            <p>
+              <span>Bulk Paid</span>
+              <strong style={{ color: "#1f6a53" }}>{money(paid)}</strong>
+            </p>
+            <p>
+              <span>Client Amount</span>
+              <strong>{money(clientAmount)}</strong>
+            </p>
+            <p>
+              <span>{balance < 0 ? "Advance Credit" : "Amount Payable"}</span>
+              <strong style={{ color: balance > 0 ? "#9a493d" : "#1f6a53" }}>
+                {money(balance)}
+              </strong>
+            </p>
+          </section>
+
+          <h2 className="op-print-section-title">Supplier Ledger &amp; Charges</h2>
+          <table className="invoice-expenses op-client-print-table">
             <thead>
               <tr>
                 <th>Date</th>
                 <th>Record</th>
-                <th>Client / details</th>
-                <th>Quantity</th>
+                <th>Client / Details</th>
+                <th>Quantity / Sizes</th>
                 <th>Charge</th>
-                <th>Bulk paid</th>
+                <th>Bulk Paid</th>
               </tr>
             </thead>
             <tbody>
@@ -248,7 +273,15 @@ function AscendingSupplierLedgerPrint({
                       {row.expense.description}
                     </td>
                     <td>{row.expense.clientName || "No client"}{row.expense.campaignId ? " · Campaign linked" : ""}</td>
-                    <td>{row.expense.quantity || 0} {row.expense.unit || "units"}</td>
+                    <td>
+                      {row.expense.sizeEntries && row.expense.sizeEntries.length > 0
+                        ? `${row.expense.sizeEntries
+                            .map((entry) => `${entry.width}×${entry.height} ft${entry.count > 1 ? ` × ${entry.count}` : ""}${entry.rate !== undefined ? ` @ ${money(entry.rate)}` : ""}`)
+                            .join(" + ")} (${row.expense.quantity || 0} sq ft)`
+                        : row.expense.sizeWidth && row.expense.sizeHeight
+                          ? `${row.expense.sizeWidth}×${row.expense.sizeHeight} ft${(row.expense.sizeCount ?? 1) > 1 ? ` × ${row.expense.sizeCount}` : ""} (${row.expense.quantity || 0} sq ft)`
+                          : `${row.expense.quantity || 0} ${row.expense.unit || "units"}`}
+                    </td>
                     <td>{money(row.expense.amount)}</td>
                     <td>—</td>
                   </tr>
@@ -266,6 +299,36 @@ function AscendingSupplierLedgerPrint({
               {!rows.length ? <tr><td colSpan={6}>No records available in selected date range</td></tr> : null}
             </tbody>
           </table>
+
+          <section className="op-invoice-total">
+            <p>
+              <span>{balance < 0 ? "Final Advance Credit" : "Final Amount Payable"}</span>
+              <strong style={{ color: balance > 0 ? "#9a493d" : "#1f6a53" }}>
+                {money(balance)}
+              </strong>
+            </p>
+          </section>
+
+          <footer className="invoice-footer">
+            <div>
+              <h3>Bank details for RTGS / NEFT</h3>
+              <p><b>Account:</b> {store.company.accountName}</p>
+              <p><b>Bank:</b> {store.company.bankName} · {store.company.branch}</p>
+              <p><b>A/C No:</b> {store.company.accountNumber || "Update in company settings"}</p>
+              <p><b>IFSC:</b> {store.company.ifsc || "Update in company settings"}</p>
+            </div>
+            <div className="invoice-signature">
+              <p>For {store.company.name}</p>
+              <Image
+                className="invoice-signature-mark"
+                src="/sign.png"
+                alt="Authorized Signatory"
+                width={700}
+                height={278}
+              />
+              <b>Authorized Signatory</b>
+            </div>
+          </footer>
         </article>
       </div>
     </div>
@@ -882,6 +945,7 @@ export function SupplierCardsView({
       )}
       {customPrint && (
         <AscendingSupplierLedgerPrint
+          store={store}
           supplierName={customPrint.supplierName}
           phone={customPrint.phone}
           address={customPrint.address}
@@ -892,6 +956,7 @@ export function SupplierCardsView({
       )}
       {selectedPrintProfile && (
         <AscendingSupplierLedgerPrint
+          store={store}
           supplierName={selectedPrintProfile.supplierName}
           phone={selectedPrintProfile.phone}
           address={selectedPrintProfile.address}
