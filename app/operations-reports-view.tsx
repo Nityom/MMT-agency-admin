@@ -4226,6 +4226,7 @@ export function ReportsView({
 
       {selectedClientLedgerId && (
         <ClientLedgerModal
+          key={selectedClientLedgerId}
           store={store}
           clientId={selectedClientLedgerId}
           close={() => setSelectedClientLedgerId(null)}

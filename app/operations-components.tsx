@@ -1,5 +1,5 @@
 import { Banknote, ChevronLeft, ChevronRight, Pencil, Printer, ReceiptText, Trash2, TrendingDown, X } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { FleetStore, PaymentMode } from "./fleet-domain";
 import { fmt, money } from "./operations-utils";
 
@@ -234,3 +234,146 @@ export function Modal({
 }
 
 export const MaintenancePaymentReceiptModal = PaymentReceiptModal;
+
+export function paginateItems<T>(items: T[], page: number, pageSize: number) {
+  const totalItems = items.length;
+  const effectiveSize = pageSize <= 0 ? Math.max(1, totalItems) : pageSize;
+  const totalPages = Math.max(1, Math.ceil(totalItems / effectiveSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const startIndex = totalItems === 0 ? 0 : (safePage - 1) * effectiveSize;
+  const endIndex = Math.min(totalItems, startIndex + effectiveSize);
+  return {
+    items: items.slice(startIndex, endIndex),
+    safePage,
+    totalPages,
+    startIndex,
+    endIndex,
+    totalItems,
+  };
+}
+
+function buildPageTokens(currentPage: number, totalPages: number): Array<number | "ellipsis"> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+  const tokens: Array<number | "ellipsis"> = [1];
+  let windowStart = Math.max(2, currentPage - 1);
+  let windowEnd = Math.min(totalPages - 1, currentPage + 1);
+  if (currentPage <= 3) {
+    windowStart = 2;
+    windowEnd = 4;
+  } else if (currentPage >= totalPages - 2) {
+    windowStart = totalPages - 3;
+    windowEnd = totalPages - 1;
+  }
+  if (windowStart > 2) tokens.push("ellipsis");
+  for (let p = windowStart; p <= windowEnd; p += 1) {
+    tokens.push(p);
+  }
+  if (windowEnd < totalPages - 1) tokens.push("ellipsis");
+  tokens.push(totalPages);
+  return tokens;
+}
+
+export function Pagination({
+  totalItems,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+  pageSizeOptions = [10, 20, 50, 100],
+  allowAll = false,
+  itemLabel = "items",
+  ariaLabel = "Pagination",
+}: {
+  totalItems: number;
+  page: number;
+  pageSize: number;
+  onPageChange: (nextPage: number) => void;
+  onPageSizeChange?: (nextPageSize: number) => void;
+  pageSizeOptions?: number[];
+  allowAll?: boolean;
+  itemLabel?: string;
+  ariaLabel?: string;
+}) {
+  const selectId = useId();
+  if (totalItems === 0) return null;
+
+  const effectiveSize = pageSize <= 0 ? Math.max(1, totalItems) : pageSize;
+  const totalPages = Math.max(1, Math.ceil(totalItems / effectiveSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const start = (safePage - 1) * effectiveSize + 1;
+  const end = Math.min(totalItems, safePage * effectiveSize);
+  const tokens = buildPageTokens(safePage, totalPages);
+
+  return (
+    <nav className="op-pagination" aria-label={ariaLabel}>
+      <p className="op-pagination-summary">
+        Showing <b>{start.toLocaleString("en-IN")}–{end.toLocaleString("en-IN")}</b> of{" "}
+        <b>{totalItems.toLocaleString("en-IN")}</b> {itemLabel}
+      </p>
+      <div className="op-pagination-controls">
+        {onPageSizeChange && (
+          <label className="op-pagination-size" htmlFor={selectId}>
+            <span>Per page</span>
+            <select
+              id={selectId}
+              value={pageSize}
+              onChange={(event) => {
+                onPageSizeChange(Number(event.target.value));
+                onPageChange(1);
+              }}
+            >
+              {pageSizeOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+              {allowAll && <option value={0}>All</option>}
+            </select>
+          </label>
+        )}
+        <div className="op-pagination-pages">
+          <button
+            type="button"
+            className="op-pagination-btn"
+            aria-label="Previous page"
+            disabled={safePage <= 1}
+            onClick={() => onPageChange(safePage - 1)}
+          >
+            <ChevronLeft size={16} aria-hidden="true" />
+            <span>Prev</span>
+          </button>
+          {tokens.map((token, index) =>
+            token === "ellipsis" ? (
+              <span key={`ellipsis-${index}`} className="op-pagination-ellipsis" aria-hidden="true">
+                …
+              </span>
+            ) : (
+              <button
+                key={token}
+                type="button"
+                className={`op-pagination-btn${token === safePage ? " active" : ""}`}
+                aria-label={`Page ${token}`}
+                aria-current={token === safePage ? "page" : undefined}
+                onClick={() => onPageChange(token)}
+              >
+                {token}
+              </button>
+            ),
+          )}
+          <button
+            type="button"
+            className="op-pagination-btn"
+            aria-label="Next page"
+            disabled={safePage >= totalPages}
+            onClick={() => onPageChange(safePage + 1)}
+          >
+            <span>Next</span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </nav>
+  );
+}

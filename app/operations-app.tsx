@@ -429,7 +429,9 @@ export default function OperationsApp({ initialView = "overview" }: { initialVie
     }
     return `${client.firmName} ${client.ownerName} ${client.mobile} ${client.alternatePhone ?? ""}`.toLowerCase().includes(normalizedLedgerSearch);
   });
-  const visibleLedgerClients = (ledgerClients.length || !normalizedLedgerSearch ? ledgerClients : store.clients.filter(c => `${c.firmName} ${c.ownerName} ${c.mobile}`.toLowerCase().includes(normalizedLedgerSearch))).slice(0, 100);
+  const visibleLedgerClients = ledgerClients.length || !normalizedLedgerSearch
+    ? ledgerClients
+    : store.clients.filter((c) => `${c.firmName} ${c.ownerName} ${c.mobile}`.toLowerCase().includes(normalizedLedgerSearch));
   const normalizedBillingSearch = billingSearch.trim().toLowerCase();
   const filteredBills = store.bills.filter((bill) => {
     const status = billBalance(bill) === 0 ? "paid" : bill.status === "Overdue" ? "overdue" : "pending";

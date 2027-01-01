@@ -2,7 +2,7 @@ import { Banknote, CalendarDays, Check, FileText, Plus, Printer, ReceiptText, Tr
 import Image from "next/image";
 import { useState } from "react";
 import { addDays, Bill, BillCharge, calculateBillTotal, ClientReceipt, FleetStore, inclusiveDays } from "./fleet-domain";
-import { Button, Modal, Status } from "./operations-components";
+import { Button, Modal, Pagination, paginateItems, Status } from "./operations-components";
 import { InvoiceHeader } from "./invoice-header";
 import { BillReceipt } from "./operations-billing";
 import { ClientReceiptViewModal } from "./operations-receipts";
@@ -235,6 +235,8 @@ export function ClientLedgerModal({
   const client = store.clients.find((item) => item.id === clientId);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [activeReceipt, setActiveReceipt] = useState<{ bill: Bill; payment?: Bill["payments"][number] | null } | null>(null);
   const [previewingClientReceipt, setPreviewingClientReceipt] = useState<ClientReceipt | null>(null);
   const [printModalOpen, setPrintModalOpen] = useState(false);
@@ -540,6 +542,8 @@ export function ClientLedgerModal({
     })),
   ].sort((a, b) => b.date.localeCompare(a.date));
 
+  const paginatedTimeline = paginateItems(timeline, page, pageSize);
+
   return (
     <>
       <Modal title={`${client.firmName} · Complete Client Ledger`} close={close}>
@@ -608,17 +612,32 @@ export function ClientLedgerModal({
           <div className="op-toolbar" style={{ background: "#f3f7f4", padding: "10px 14px", borderRadius: "7px", flexWrap: "wrap", gap: "8px" }}>
             <label className="op-field" style={{ margin: 0 }}>
               <span>From Date</span>
-              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <input
+                type="date"
+                value={from}
+                onChange={(e) => {
+                  setFrom(e.target.value);
+                  setPage(1);
+                }}
+              />
             </label>
             <label className="op-field" style={{ margin: 0 }}>
               <span>To Date</span>
-              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              <input
+                type="date"
+                value={to}
+                onChange={(e) => {
+                  setTo(e.target.value);
+                  setPage(1);
+                }}
+              />
             </label>
             <Button
               secondary
               onClick={() => {
                 setFrom(`${isoToday().slice(0, 7)}-01`);
                 setTo(isoToday());
+                setPage(1);
               }}
             >
               This Month
@@ -628,6 +647,7 @@ export function ClientLedgerModal({
               onClick={() => {
                 setFrom("2020-01-01");
                 setTo(isoToday());
+                setPage(1);
               }}
             >
               All Time
@@ -655,104 +675,117 @@ export function ClientLedgerModal({
           </div>
 
           {timeline.length ? (
-            <section className="op-ledger-list">
-              {timeline.map((item) => (
-                <article key={item.key}>
-                  <time>{fmt(item.date)}</time>
-                  <div>
-                    <b>{item.type}</b>
-                    <small>{item.detail}</small>
-                  </div>
-                  <Status
-                    style={
-                      item.isLoss
-                        ? {
-                            background: "#ffedd5",
-                            color: "#c2410c",
-                            borderColor: "#fed7aa",
-                            fontWeight: 700,
-                          }
-                        : undefined
-                    }
-                  >
-                    {item.status}
-                  </Status>
-                  <strong
-                    className={item.isCredit ? `credit${item.isLoss ? " loss" : ""}` : ""}
-                    style={
-                      item.isLoss
-                        ? {
-                            color: "#c2410c",
-                            fontWeight: 700,
-                          }
-                        : undefined
-                    }
-                  >
-                    {item.amount === null ? (
-                      "—"
-                    ) : (
-                      <>
-                        {item.amount < 0 ? "−" : "+"}
-                        {money(Math.abs(item.amount))}
-                      </>
-                    )}
-                  </strong>
-                  <span className="op-ledger-row-actions">
-                    {item.bill && (
-                      <button
-                        className="op-icon"
-                        title="View invoice"
-                        onClick={() => viewBill?.(item.bill!)}
-                      >
-                        <FileText size={16} />
-                      </button>
-                    )}
-                    {item.isCredit && !item.isLoss && item.bill && (
-                      <button
-                        className="op-icon"
-                        title="Print payment receipt"
-                        onClick={() => setActiveReceipt({ bill: item.bill!, payment: item.payment })}
-                      >
-                        <Printer size={16} />
-                      </button>
-                    )}
-                    {item.clientReceipt && (
-                      <>
+            <>
+              <section className="op-ledger-list">
+                {paginatedTimeline.items.map((item) => (
+                  <article key={item.key}>
+                    <time>{fmt(item.date)}</time>
+                    <div>
+                      <b>{item.type}</b>
+                      <small>{item.detail}</small>
+                    </div>
+                    <Status
+                      style={
+                        item.isLoss
+                          ? {
+                              background: "#ffedd5",
+                              color: "#c2410c",
+                              borderColor: "#fed7aa",
+                              fontWeight: 700,
+                            }
+                          : undefined
+                      }
+                    >
+                      {item.status}
+                    </Status>
+                    <strong
+                      className={item.isCredit ? `credit${item.isLoss ? " loss" : ""}` : ""}
+                      style={
+                        item.isLoss
+                          ? {
+                              color: "#c2410c",
+                              fontWeight: 700,
+                            }
+                          : undefined
+                      }
+                    >
+                      {item.amount === null ? (
+                        "—"
+                      ) : (
+                        <>
+                          {item.amount < 0 ? "−" : "+"}
+                          {money(Math.abs(item.amount))}
+                        </>
+                      )}
+                    </strong>
+                    <span className="op-ledger-row-actions">
+                      {item.bill && (
                         <button
                           className="op-icon"
-                          title="Print / View money receipt"
-                          onClick={() => {
-                            if (viewReceipt) viewReceipt(item.clientReceipt!);
-                            else setPreviewingClientReceipt(item.clientReceipt!);
-                          }}
+                          title="View invoice"
+                          onClick={() => viewBill?.(item.bill!)}
+                        >
+                          <FileText size={16} />
+                        </button>
+                      )}
+                      {item.isCredit && !item.isLoss && item.bill && (
+                        <button
+                          className="op-icon"
+                          title="Print payment receipt"
+                          onClick={() => setActiveReceipt({ bill: item.bill!, payment: item.payment })}
                         >
                           <Printer size={16} />
                         </button>
-                        {editReceipt && (
+                      )}
+                      {item.clientReceipt && (
+                        <>
                           <button
                             className="op-icon"
-                            title="Edit receipt"
-                            onClick={() => editReceipt(item.clientReceipt!)}
+                            title="Print / View money receipt"
+                            onClick={() => {
+                              if (viewReceipt) viewReceipt(item.clientReceipt!);
+                              else setPreviewingClientReceipt(item.clientReceipt!);
+                            }}
                           >
-                            <FileText size={16} />
+                            <Printer size={16} />
                           </button>
-                        )}
-                        {removeReceipt && (
-                          <button
-                            className="op-icon"
-                            title="Delete receipt"
-                            style={{ color: "#a13e34" }}
-                            onClick={() => removeReceipt(item.clientReceipt!.id)}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </span>
-                </article>
-              ))}
-            </section>
+                          {editReceipt && (
+                            <button
+                              className="op-icon"
+                              title="Edit receipt"
+                              onClick={() => editReceipt(item.clientReceipt!)}
+                            >
+                              <FileText size={16} />
+                            </button>
+                          )}
+                          {removeReceipt && (
+                            <button
+                              className="op-icon"
+                              title="Delete receipt"
+                              style={{ color: "#a13e34" }}
+                              onClick={() => removeReceipt(item.clientReceipt!.id)}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </span>
+                  </article>
+                ))}
+              </section>
+              <Pagination
+                totalItems={paginatedTimeline.totalItems}
+                page={paginatedTimeline.safePage}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                pageSizeOptions={[10, 20, 50, 100]}
+                allowAll
+                itemLabel="records"
+                ariaLabel="Client ledger activity pagination"
+              />
+            </>
           ) : (
             <div className="op-empty-state">
               <ReceiptText />
