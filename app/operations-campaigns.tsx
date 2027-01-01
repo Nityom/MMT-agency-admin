@@ -649,7 +649,7 @@ function LegacyCampaignBookingCard({
       <header>
         <div>
           <small>
-            {new Date(`${booking.month}-01T00:00:00`).toLocaleDateString(
+            {new Date(`${(booking.startDate ? booking.startDate.slice(0, 7) : booking.month)}-01T00:00:00`).toLocaleDateString(
               "en-IN",
               { month: "long", year: "numeric" },
             )}
@@ -966,7 +966,7 @@ function CampaignSlotCardContent({
     <article className="op-campaign-card">
       <header>
         <div>
-          <small>{booking.month}</small>
+          <small>{booking.startDate ? booking.startDate.slice(0, 7) : booking.month}</small>
           <h2>{booking.client.firmName}</h2>
           <p>{booking.client.ownerName ? `${booking.client.ownerName} · ` : ""}{booking.client.mobile}</p>
         </div>

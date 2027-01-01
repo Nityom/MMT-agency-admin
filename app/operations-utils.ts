@@ -183,6 +183,18 @@ export const bookingVehicleLines = (store: FleetStore, booking: CampaignBooking,
     return { id: periodIndex * 100 + slotIndex + 1, vehicleId: -(booking.id * 10000 + period.id * 100 + slotIndex + 1), label: `${booking.client.firmName} · ${period.type} ${slotIndex + 1}`, quantity: 1, startDate: period.startDate, endDate: effectiveEnd, bookedDays, advertisementDays: presentDays, offDays: bookedDays - presentDays, dailyRate: period.dailyRate, driverNames: [] };
   });
 });
+export const campaignBillingStartDate = (store: FleetStore | undefined, booking: CampaignBooking): string => {
+  const historicalBillStart = (store?.bills ?? [])
+    .filter((bill) =>
+      bill.id === booking.generatedBillId ||
+      bill.vehicleLines.some((line) => line.vehicleId < 0 && Math.floor(Math.abs(line.vehicleId) / 10000) === booking.id),
+    )
+    .flatMap((bill) => bill.vehicleLines.map((line) => line.startDate))
+    .sort()[0];
+  return historicalBillStart && historicalBillStart < booking.startDate
+    ? historicalBillStart
+    : booking.startDate;
+};
 export const findCampaignBillForRange = (store: FleetStore, booking: CampaignBooking, fromDate: string, toDate: string): Bill | undefined => {
   if (booking.generatedBillId) {
     const direct = store.bills.find((b) => b.id === booking.generatedBillId);

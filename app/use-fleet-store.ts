@@ -262,7 +262,7 @@ export function useFleetStore() {
       if (cached && cached.revision === remoteRevision) {
         const restoredStore = restoreHistoricalCampaignBookings(cached.store);
         revision.current = cached.revision;
-        persisted.current = createSnapshot(cached.store);
+        persisted.current = createSnapshot(restoredStore);
         setStore(restoredStore);
         setStorageReady(true);
         return;

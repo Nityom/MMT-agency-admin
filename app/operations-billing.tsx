@@ -29,6 +29,7 @@ import {
   billPaid,
   bookingEnd,
   bookingVehicleLines,
+  campaignBillingStartDate,
   campaignChargeCategories,
   campaignSlotKey,
   campaignSlotPresentDays,
@@ -2040,17 +2041,7 @@ export function CampaignBillModeModal({
   removeReceipt?: (receiptId: number) => void;
 }) {
   const endDate = bookingEnd(booking);
-  const historicalBillStart = (store?.bills ?? [])
-    .filter((bill) =>
-      bill.clientId === booking.clientId ||
-      bill.client?.firmName?.trim().toLowerCase() === booking.client?.firmName?.trim().toLowerCase()
-    )
-    .flatMap((bill) => bill.vehicleLines.map((line) => line.startDate))
-    .sort()[0];
-  const billingStartDate =
-    historicalBillStart && historicalBillStart < booking.startDate
-      ? historicalBillStart
-      : booking.startDate;
+  const billingStartDate = campaignBillingStartDate(store, booking);
 
   const actualClientId =
     (store?.clients ?? []).find(

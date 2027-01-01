@@ -12,6 +12,7 @@ import {
   billPaid,
   bookingEnd,
   bookingStatus,
+  campaignMonthOptions,
   clientCategories,
   clientOverallBalance,
   fmt,
@@ -211,26 +212,17 @@ export function CampaignsView({
   const [selectedMonth, setSelectedMonth] = useState<string>("All");
   const [selectedStatus, setSelectedStatus] = useState<string>("All");
 
-  const monthOptions = Array.from(
-    new Set(
-      store.campaignBookings.flatMap((b) => [
-        b.month,
-        b.startDate.slice(0, 7),
-        b.endDate.slice(0, 7),
-      ])
-    )
-  ).filter(Boolean).sort().reverse();
+  const monthOptions = campaignMonthOptions(store.campaignBookings);
 
   const displayedBookings = store.campaignBookings.filter((b) => {
-    if (
-      selectedMonth !== "All" &&
-      b.month !== selectedMonth &&
-      !b.startDate.startsWith(selectedMonth) &&
-      !b.endDate.startsWith(selectedMonth)
-    ) {
-      return false;
+    if (selectedMonth !== "All") {
+      const startMonth = b.startDate.slice(0, 7);
+      const endMonth = bookingEnd(b).slice(0, 7);
+      if (startMonth > selectedMonth || endMonth < selectedMonth) {
+        return false;
+      }
     }
-    const status = bookingStatus(b);
+    const status = bookingStatus(b, store);
     const isOngoing =
       !b.stoppedAt &&
       isoToday() >= b.startDate &&
@@ -238,8 +230,10 @@ export function CampaignsView({
 
     if (selectedStatus === "Active") {
       if (!isOngoing) return false;
+    } else if (selectedStatus === "Completed") {
+      if (status !== "Completed") return false;
     } else if (selectedStatus === "Billed") {
-      if (!b.generatedBillId) return false;
+      if (status !== "Billed") return false;
     } else if (selectedStatus === "Scheduled") {
       if (isoToday() >= b.startDate || b.stoppedAt) return false;
     } else if (selectedStatus === "Stopped") {
@@ -256,9 +250,9 @@ export function CampaignsView({
       b.client.mobile.includes(query) ||
       status.toLowerCase().includes(query) ||
       (isOngoing && "active".includes(query)) ||
-      (b.generatedBillId && "billed".includes(query))
+      (status === "Billed" && "billed".includes(query))
     );
-  });
+  }).sort((left, right) => right.startDate.localeCompare(left.startDate) || right.id - left.id);
 
   return (
     <>
@@ -295,7 +289,7 @@ export function CampaignsView({
           </select>
         </label>
         <div className="op-period-tabs" style={{ display: "flex", gap: "6px" }}>
-          {["All", "Active", "Scheduled", "Stopped", "Billed"].map((st) => (
+          {["All", "Active", "Completed", "Scheduled", "Stopped", "Billed"].map((st) => (
             <Button
               key={st}
               secondary={selectedStatus !== st}
@@ -311,37 +305,24 @@ export function CampaignsView({
       </div>
 
       {displayedBookings.length ? (
-        selectedMonth !== "All" ? (
-          <section className="op-campaign-list">
-            {displayedBookings.map((booking) => (
-              <article key={booking.id} className="op-campaign-contact-card">
-                <b>{booking.client.firmName}</b>
-                <a href={`tel:${booking.client.mobile}`}>
-                  {booking.client.mobile || "No phone"}
-                </a>
-              </article>
-            ))}
-          </section>
-        ) : (
-          <section className="op-campaign-list">
-            {displayedBookings.map((booking) => (
-              <CampaignSlotCard
-                key={booking.id}
-                store={store}
-                booking={booking}
-                edit={() => editBooking(booking)}
-                renew={() => renewBooking(booking)}
-                extend={() => extendBooking(booking)}
-                deleteBooking={() => deleteBooking(booking)}
-                stop={() => stopBooking(booking)}
-                generateBill={() => generateBill(booking)}
-                viewBill={viewBill}
-                generateReceipt={generateReceipt}
-                viewReceipt={viewReceipt}
-              />
-            ))}
-          </section>
-        )
+        <section className="op-campaign-list">
+          {displayedBookings.map((booking) => (
+            <CampaignSlotCard
+              key={booking.id}
+              store={store}
+              booking={booking}
+              edit={() => editBooking(booking)}
+              renew={() => renewBooking(booking)}
+              extend={() => extendBooking(booking)}
+              deleteBooking={() => deleteBooking(booking)}
+              stop={() => stopBooking(booking)}
+              generateBill={() => generateBill(booking)}
+              viewBill={viewBill}
+              generateReceipt={generateReceipt}
+              viewReceipt={viewReceipt}
+            />
+          ))}
+        </section>
       ) : (
         <div className="op-empty-state">
           <Search />
