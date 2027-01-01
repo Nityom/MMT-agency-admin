@@ -1,9 +1,10 @@
 "use client";
 
-import { Check, Printer } from "lucide-react";
+import { Check, Plus, Printer, Trash2 } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import {
   addDays,
+  BusinessExpense,
   BusinessExpenseCategory,
   ClientCategory,
   EmployeeExpenseCategory,
@@ -1138,6 +1139,47 @@ function calculateByMode(quantity: number, rate: number, mode: ExpenseCalcMode):
   return quantity > 0 ? roundCurrency(quantity * rate) : roundCurrency(rate);
 }
 
+type MaintenanceDraftItem = {
+  key: number;
+  clientId: number;
+  clientSearch: string;
+  campaignId: number;
+  campaignSearch: string;
+  description: string;
+  qtyInputMode: "direct" | "size";
+  sizeWidth: number;
+  sizeHeight: number;
+  sizeCount: number;
+  quantity: number;
+  unit: string;
+  supplierCalcMode: ExpenseCalcMode;
+  supplierRate: number;
+  discount: number;
+  clientCalcMode: ExpenseCalcMode;
+  clientRate: number;
+};
+
+function defaultUnitForCategory(category: string, fallback = "sq ft") {
+  if (category === "Pamphlet distribution") return "pamphlets";
+  if (category === "Pamphlet printing") return "copies";
+  if (category === "Printing" || category === "Pasting") return "sq ft";
+  if (category) return "units";
+  return fallback;
+}
+
+function defaultCalcModesForCategory(category: string): {
+  supplierCalcMode: ExpenseCalcMode;
+  clientCalcMode: ExpenseCalcMode;
+} {
+  if (category === "Pamphlet distribution") {
+    return { supplierCalcMode: "per_1000", clientCalcMode: "per_1000" };
+  }
+  if (category === "Pamphlet printing") {
+    return { supplierCalcMode: "total", clientCalcMode: "total" };
+  }
+  return { supplierCalcMode: "per_unit", clientCalcMode: "total" };
+}
+
 export function MaintenanceEntryForm({
   category,
   expense,
@@ -1145,13 +1187,15 @@ export function MaintenanceEntryForm({
   store,
   close,
   save,
+  saveMany,
 }: {
   category?: BusinessExpenseCategory;
   expense?: FleetStore["businessExpenses"][number];
   supplierName?: string;
   store: FleetStore;
   close: () => void;
-  save: (expense: FleetStore["businessExpenses"][number]) => void;
+  save: (expense: BusinessExpense) => void;
+  saveMany?: (expenses: BusinessExpense[], openPrint?: boolean) => void;
 }) {
   const initialCategory = expense?.category ?? category ?? "";
   const inferSupplierCalcMode = (): ExpenseCalcMode => {
@@ -1167,125 +1211,176 @@ export function MaintenanceEntryForm({
       }
       return "total";
     }
-    if (initialCategory === "Pamphlet distribution") return "per_1000";
-    if (initialCategory === "Pamphlet printing") return "total";
-    return "per_unit";
+    return defaultCalcModesForCategory(initialCategory).supplierCalcMode;
   };
-  const inferUnit = () => {
-    if (expense?.unit) return expense.unit;
-    if (initialCategory === "Pamphlet distribution") return "pamphlets";
-    if (initialCategory === "Pamphlet printing") return "copies";
-    if (initialCategory === "Printing" || initialCategory === "Pasting") return "sq ft";
-    return "sq ft";
-  };
+  const initialDefaults = defaultCalcModesForCategory(initialCategory);
 
+  const [date, setDate] = useState(expense?.date ?? isoToday());
+  const [paidTo, setPaidTo] = useState(supplierName ?? expense?.paidTo ?? "");
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
-  const [unit, setUnit] = useState<string>(inferUnit);
-  const [quantity, setQuantity] = useState(expense?.quantity ?? 0);
-  const [supplierCalcMode, setSupplierCalcMode] = useState<ExpenseCalcMode>(inferSupplierCalcMode);
-  const [supplierRate, setSupplierRate] = useState(expense?.supplierRate ?? expense?.amount ?? 0);
-  const [discount, setDiscount] = useState(expense?.discount ?? 0);
-  const [clientCalcMode, setClientCalcMode] = useState<ExpenseCalcMode>(
-    expense?.clientCalcMode ?? (initialCategory === "Pamphlet distribution" ? "per_1000" : "total"),
-  );
-  const [clientRate, setClientRate] = useState(expense?.clientRate ?? expense?.clientBillingAmount ?? 0);
-  const [clientSearch, setClientSearch] = useState(expense?.clientName ?? "");
-  const [campaignSearch, setCampaignSearch] = useState("");
-  const [selectedCampaignId, setSelectedCampaignId] = useState(expense?.campaignId ?? 0);
+  const [items, setItems] = useState<MaintenanceDraftItem[]>(() => [
+    {
+      key: 1,
+      clientId: expense?.clientId ?? 0,
+      clientSearch: expense?.clientName ?? "",
+      campaignId: expense?.campaignId ?? 0,
+      campaignSearch: "",
+      description: expense?.description ?? "",
+      qtyInputMode: expense?.sizeWidth && expense?.sizeHeight ? "size" : "direct",
+      sizeWidth: expense?.sizeWidth ?? 0,
+      sizeHeight: expense?.sizeHeight ?? 0,
+      sizeCount: expense?.sizeCount ?? 1,
+      quantity: expense?.quantity ?? 0,
+      unit: expense?.unit ?? defaultUnitForCategory(initialCategory),
+      supplierCalcMode: inferSupplierCalcMode(),
+      supplierRate: expense?.supplierRate ?? expense?.amount ?? 0,
+      discount: expense?.discount ?? 0,
+      clientCalcMode: expense?.clientCalcMode ?? initialDefaults.clientCalcMode,
+      clientRate: expense?.clientRate ?? expense?.clientBillingAmount ?? 0,
+    },
+  ]);
   const [showReceipt, setShowReceipt] = useState(false);
 
-  const grossAmount = calculateByMode(quantity, supplierRate, supplierCalcMode);
-  const calculatedAmount = Math.max(0, roundCurrency(grossAmount - discount));
-  const calculatedClientAmount = calculateByMode(quantity, clientRate, clientCalcMode);
-  const calculatedProfit = calculatedClientAmount > 0 ? roundCurrency(calculatedClientAmount - calculatedAmount) : 0;
+  const updateItem = (index: number, patch: Partial<MaintenanceDraftItem>) => {
+    setItems((current) =>
+      current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)),
+    );
+  };
 
   const handleCategoryChange = (nextCategory: string) => {
     setSelectedCategory(nextCategory);
     if (expense) return;
-    if (nextCategory === "Pamphlet distribution") {
-      setUnit("pamphlets");
-      setSupplierCalcMode("per_1000");
-      setClientCalcMode("per_1000");
-    } else if (nextCategory === "Pamphlet printing") {
-      setUnit("copies");
-      setSupplierCalcMode("total");
-      setClientCalcMode("total");
-    } else if (nextCategory === "Printing" || nextCategory === "Pasting") {
-      setUnit("sq ft");
-      setSupplierCalcMode("per_unit");
-      setClientCalcMode("total");
-    } else if (nextCategory) {
-      setUnit("units");
-      setSupplierCalcMode("per_unit");
-      setClientCalcMode("total");
+    const nextUnit = defaultUnitForCategory(nextCategory);
+    const { supplierCalcMode, clientCalcMode } = defaultCalcModesForCategory(nextCategory);
+    setItems((current) =>
+      current.map((item) => ({
+        ...item,
+        unit: nextUnit,
+        supplierCalcMode,
+        clientCalcMode,
+      })),
+    );
+  };
+
+  const addDraftItem = () => {
+    const last = items[items.length - 1];
+    const defaults = defaultCalcModesForCategory(selectedCategory);
+    setItems((current) => [
+      ...current,
+      {
+        key: nextId(current.map((item) => ({ id: item.key }))),
+        clientId: 0,
+        clientSearch: "",
+        campaignId: 0,
+        campaignSearch: "",
+        description: "",
+        qtyInputMode: last?.qtyInputMode ?? "direct",
+        sizeWidth: 0,
+        sizeHeight: 0,
+        sizeCount: 1,
+        quantity: 0,
+        unit: last?.unit ?? defaultUnitForCategory(selectedCategory),
+        supplierCalcMode: last?.supplierCalcMode ?? defaults.supplierCalcMode,
+        supplierRate: 0,
+        discount: 0,
+        clientCalcMode: last?.clientCalcMode ?? defaults.clientCalcMode,
+        clientRate: 0,
+      },
+    ]);
+  };
+
+  const computeRow = (item: MaintenanceDraftItem) => {
+    const grossAmount = calculateByMode(item.quantity, item.supplierRate, item.supplierCalcMode);
+    const netAmount = Math.max(0, roundCurrency(grossAmount - item.discount));
+    const clientBillingAmount = calculateByMode(item.quantity, item.clientRate, item.clientCalcMode);
+    const profit = clientBillingAmount > 0 ? roundCurrency(clientBillingAmount - netAmount) : 0;
+    return { grossAmount, netAmount, clientBillingAmount, profit };
+  };
+
+  const totals = items.reduce(
+    (acc, item) => {
+      const row = computeRow(item);
+      return {
+        gross: roundCurrency(acc.gross + row.grossAmount),
+        discount: roundCurrency(acc.discount + item.discount),
+        net: roundCurrency(acc.net + row.netAmount),
+        client: roundCurrency(acc.client + row.clientBillingAmount),
+        profit: roundCurrency(acc.profit + row.profit),
+      };
+    },
+    { gross: 0, discount: 0, net: 0, client: 0, profit: 0 },
+  );
+
+  const buildRecords = (): BusinessExpense[] => {
+    const resolvedCategory = (category ?? selectedCategory ?? "Printing") as BusinessExpenseCategory;
+    const baseId = expense?.id ?? nextId(store.businessExpenses);
+    return items.map((item, index) => {
+      const campaign = store.campaignBookings.find((c) => c.id === item.campaignId);
+      const effectiveClientId = campaign?.clientId ?? item.clientId;
+      const client = store.clients.find((c) => c.id === effectiveClientId);
+      const manualClientName = item.clientSearch.trim();
+      const row = computeRow(item);
+      return {
+        id: expense ? expense.id : baseId + index,
+        date,
+        ...(client
+          ? { clientId: client.id, clientName: manualClientName || client.firmName }
+          : campaign
+            ? { clientId: campaign.clientId, clientName: campaign.client.firmName }
+            : manualClientName
+              ? { clientName: manualClientName }
+              : {}),
+        ...(campaign ? { campaignId: campaign.id } : {}),
+        category: resolvedCategory,
+        description: item.description.trim() || `${resolvedCategory || "Maintenance"} work`,
+        purpose: expense?.purpose ?? "",
+        paidTo: supplierName ?? paidTo.trim(),
+        reference: expense?.reference ?? "",
+        quantity: item.quantity,
+        unit: item.unit,
+        ...(item.qtyInputMode === "size" && item.sizeWidth > 0 && item.sizeHeight > 0
+          ? { sizeWidth: item.sizeWidth, sizeHeight: item.sizeHeight, sizeCount: item.sizeCount || 1 }
+          : {}),
+        supplierRate: item.supplierRate,
+        supplierCalcMode: item.supplierCalcMode,
+        discount: item.discount,
+        amount: row.netAmount,
+        clientBillingAmount: row.clientBillingAmount,
+        clientRate: item.clientRate,
+        clientCalcMode: item.clientCalcMode,
+        paidAmount: expense?.paidAmount ?? 0,
+        payments: expense?.payments ?? [],
+      };
+    });
+  };
+
+  const handleSave = (openPrint = false) => {
+    const built = buildRecords();
+    if (saveMany) {
+      saveMany(built, openPrint);
+      return;
     }
+    if (built[0]) save(built[0]);
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const campaignId = selectedCampaignId || amount(data, "campaignId");
-    const campaign = store.campaignBookings.find(
-      (item) => item.id === campaignId,
-    );
-    const clientId = campaign?.clientId ?? amount(data, "clientId");
-    const client = store.clients.find((item) => item.id === clientId);
-    const manualClientName = input(data, "clientName").trim();
-    const resolvedCategory = (category ?? selectedCategory ?? input(data, "category") ?? "Printing") as BusinessExpenseCategory;
-    save({
-      id: expense?.id ?? nextId(store.businessExpenses),
-      date: input(data, "date"),
-      ...(client
-        ? { clientId: client.id, clientName: manualClientName || client.firmName }
-        : campaign
-          ? {
-              clientId: campaign.clientId,
-              clientName: campaign.client.firmName,
-            }
-              : manualClientName ? { clientName: manualClientName } : {}),
-      ...(campaign ? { campaignId: campaign.id } : {}),
-      category: resolvedCategory,
-      description: input(data, "description").trim() || `${resolvedCategory || "Maintenance"} work`,
-      purpose: input(data, "purpose"),
-      paidTo: supplierName ?? input(data, "paidTo"),
-      reference: input(data, "reference"),
-      quantity,
-      unit,
-      supplierRate,
-      supplierCalcMode,
-      discount,
-      amount: calculatedAmount,
-      clientBillingAmount: calculatedClientAmount,
-      clientRate,
-      clientCalcMode,
-      paidAmount: expense?.paidAmount ?? 0,
-      payments: expense?.payments ?? [],
-    });
+    handleSave(false);
   };
+
   const categories = maintenanceWorkCategories;
   const calcModeOptions: { value: ExpenseCalcMode; label: string }[] = [
     { value: "per_1000", label: "Per 1,000" },
     { value: "per_unit", label: "Per unit / copy" },
     { value: "total", label: "Total / lump sum" },
   ];
-  const supplierRateLabel =
-    supplierCalcMode === "per_1000"
-      ? "Supplier rate / 1,000"
-      : supplierCalcMode === "total"
-        ? "Supplier total charge"
-        : "Supplier rate / unit";
-  const clientRateLabel =
-    clientCalcMode === "per_1000"
-      ? "Client rate / 1,000"
-      : clientCalcMode === "total"
-        ? "Amount charged to client (total)"
-        : "Client rate / unit";
   const quantityLabel =
     selectedCategory === "Pamphlet distribution"
       ? "Quantity (pamphlets)"
       : selectedCategory === "Pamphlet printing"
         ? "Quantity (copies)"
         : "Quantity / sq ft";
+
   return (
     <Modal
       title={
@@ -1295,17 +1390,21 @@ export function MaintenanceEntryForm({
             ? `Add charge · ${supplierName}`
             : "Add maintenance work"
       }
+      width="min(980px, 96vw)"
       close={close}
     >
       <form className="op-form" onSubmit={submit}>
         <div className="op-form-grid">
-          <FormField
-            label="Date"
-            name="date"
-            type="date"
-            defaultValue={expense?.date ?? isoToday()}
-            required
-          />
+          <label className="op-field">
+            <span>Date</span>
+            <input
+              name="date"
+              type="date"
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+              required
+            />
+          </label>
           <label className="op-field">
             <span>Work category</span>
             <select
@@ -1324,201 +1423,419 @@ export function MaintenanceEntryForm({
             </select>
           </label>
         </div>
-        <div className="op-form-grid">
+
+        {supplierName ? (
+          <p className="op-form-note">
+            Supplier: <b>{supplierName}</b>
+          </p>
+        ) : (
           <label className="op-field">
-            <span>Supplied to client (optional)</span>
-            <input name="clientName" value={clientSearch} placeholder="Search or enter client name" onChange={(event) => setClientSearch(event.target.value)} />
-            <select name="clientId" defaultValue={expense?.clientId ?? ""} onChange={(event) => setClientSearch(store.clients.find((client) => client.id === Number(event.target.value))?.firmName ?? "")}>
-              <option value="">No linked client</option>
-              {store.clients.filter((client) => `${client.firmName} ${client.mobile}`.toLowerCase().includes(clientSearch.trim().toLowerCase())).map((client) => <option value={client.id} key={client.id}>{client.firmName} · {client.mobile}</option>)}
-            </select>
-          </label>
-          <label className="op-field">
-            <span>From campaign (optional)</span>
+            <span>Supplier profile name</span>
             <input
-              placeholder="Search campaign by client or date"
-              value={campaignSearch}
-              onChange={(event) => setCampaignSearch(event.target.value)}
+              name="paidTo"
+              value={paidTo}
+              onChange={(event) => setPaidTo(event.target.value)}
+              required
             />
-            <select
-              name="campaignId"
-              value={selectedCampaignId || ""}
-              onChange={(event) => {
-                const id = Number(event.target.value);
-                setSelectedCampaignId(id);
-                const camp = store.campaignBookings.find((c) => c.id === id);
-                if (camp) {
-                  setClientSearch(camp.client.firmName);
-                }
-              }}
-            >
-              <option value="">No linked campaign</option>
-              {store.campaignBookings
-                .filter((campaign) => {
-                  const query = campaignSearch.trim().toLowerCase();
-                  if (!query) return true;
-                  return (
-                    campaign.client.firmName.toLowerCase().includes(query) ||
-                    (campaign.client.ownerName || "").toLowerCase().includes(query) ||
-                    campaign.client.mobile.includes(query) ||
-                    campaign.startDate.includes(query) ||
-                    campaign.endDate.includes(query) ||
-                    String(campaign.id).includes(query)
-                  );
-                })
-                .map((campaign) => (
-                  <option value={campaign.id} key={campaign.id}>
-                    {campaign.client.firmName} · {fmt(campaign.startDate)} to {fmt(campaign.endDate)}
-                  </option>
-                ))}
-            </select>
           </label>
-        </div>
-        <FormField label="Work / item details (optional)" name="description" defaultValue={expense?.description} />
-        <div className="op-form-grid">
-          {supplierName ? (
-            <p className="op-form-note">
-              Supplier: <b>{supplierName}</b>
-            </p>
-          ) : (
-            <FormField label="Supplier profile name" name="paidTo" defaultValue={expense?.paidTo} required />
+        )}
+
+        <div className="op-section-title" style={{ margin: "6px 0 0" }}>
+          <h2>{expense ? "Bill details" : `Bill items (${items.length})`}</h2>
+          {!expense && (
+            <Button secondary onClick={addDraftItem}>
+              <Plus size={16} />
+              Add bill
+            </Button>
           )}
-          <FormField label="Reference / vehicle" name="reference" defaultValue={expense?.reference} />
         </div>
-        <FormField label="Purpose / notes" name="purpose" defaultValue={expense?.purpose} />
-        <div className="op-form-grid">
-          <label className="op-field">
-            <span>{quantityLabel}</span>
-            <input
-              name="quantity"
-              type="number"
-              min="0"
-              step="any"
-              value={quantity || ""}
-              onChange={(event) => setQuantity(Number(event.target.value))}
-            />
-          </label>
-          <label className="op-field">
-            <span>Unit</span>
-            <select name="unit" value={unit} onChange={(event) => setUnit(event.target.value)}>
-              <option value="sq ft">Square feet</option>
-              <option value="units">Units</option>
-              <option value="copies">Copies</option>
-              <option value="pamphlets">Pamphlets</option>
-              <option value="job">Job</option>
-            </select>
-          </label>
+
+        <div className="op-maintenance-items">
+          {items.map((item, index) => {
+            const row = computeRow(item);
+            const supplierRateLabel =
+              item.supplierCalcMode === "per_1000"
+                ? "Supplier rate / 1,000"
+                : item.supplierCalcMode === "total"
+                  ? "Supplier total charge"
+                  : "Supplier rate / unit";
+            const clientRateLabel =
+              item.clientCalcMode === "per_1000"
+                ? "Client rate / 1,000"
+                : item.clientCalcMode === "total"
+                  ? "Amount charged to client (total)"
+                  : "Client rate / unit";
+
+            return (
+              <div className="op-maintenance-item-card" key={item.key}>
+                {items.length > 1 && (
+                  <div className="op-maintenance-item-header">
+                    <strong>Bill #{index + 1}</strong>
+                    <button
+                      type="button"
+                      className="op-icon"
+                      title={`Remove bill #${index + 1}`}
+                      onClick={() =>
+                        setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))
+                      }
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                )}
+                <div className="op-form-grid">
+                  <label className="op-field">
+                    <span>Supplied to client (optional)</span>
+                    <input
+                      value={item.clientSearch}
+                      placeholder="Search or enter client name"
+                      onChange={(event) => updateItem(index, { clientSearch: event.target.value })}
+                    />
+                    <select
+                      value={item.clientId || ""}
+                      onChange={(event) => {
+                        const id = Number(event.target.value);
+                        const firm = store.clients.find((client) => client.id === id)?.firmName ?? "";
+                        updateItem(index, { clientId: id, clientSearch: firm });
+                      }}
+                    >
+                      <option value="">No linked client</option>
+                      {store.clients
+                        .filter((client) =>
+                          `${client.firmName} ${client.mobile}`
+                            .toLowerCase()
+                            .includes(item.clientSearch.trim().toLowerCase()),
+                        )
+                        .map((client) => (
+                          <option value={client.id} key={client.id}>
+                            {client.firmName} · {client.mobile}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label className="op-field">
+                    <span>From campaign (optional)</span>
+                    <input
+                      placeholder="Search campaign by client or date"
+                      value={item.campaignSearch}
+                      onChange={(event) => updateItem(index, { campaignSearch: event.target.value })}
+                    />
+                    <select
+                      value={item.campaignId || ""}
+                      onChange={(event) => {
+                        const id = Number(event.target.value);
+                        const camp = store.campaignBookings.find((c) => c.id === id);
+                        updateItem(index, {
+                          campaignId: id,
+                          ...(camp ? { clientId: camp.clientId, clientSearch: camp.client.firmName } : {}),
+                        });
+                      }}
+                    >
+                      <option value="">No linked campaign</option>
+                      {store.campaignBookings
+                        .filter((campaign) => {
+                          const query = item.campaignSearch.trim().toLowerCase();
+                          if (!query) return true;
+                          return (
+                            campaign.client.firmName.toLowerCase().includes(query) ||
+                            (campaign.client.ownerName || "").toLowerCase().includes(query) ||
+                            campaign.client.mobile.includes(query) ||
+                            campaign.startDate.includes(query) ||
+                            campaign.endDate.includes(query) ||
+                            String(campaign.id).includes(query)
+                          );
+                        })
+                        .map((campaign) => (
+                          <option value={campaign.id} key={campaign.id}>
+                            {campaign.client.firmName} · {fmt(campaign.startDate)} to {fmt(campaign.endDate)}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                </div>
+
+                <label className="op-field">
+                  <span>Work / item details (optional)</span>
+                  <input
+                    value={item.description}
+                    onChange={(event) => updateItem(index, { description: event.target.value })}
+                    placeholder="e.g. Banner printing 10x5, Flex, Pamphlets"
+                  />
+                </label>
+
+                <div className="op-form-grid op-maintenance-row-fields">
+                  <label className="op-field">
+                    <span>Quantity type</span>
+                    <select
+                      value={item.qtyInputMode}
+                      onChange={(event) => {
+                        const mode = event.target.value as "direct" | "size";
+                        if (mode === "size") {
+                          const count = item.sizeCount || 1;
+                          const sqFt =
+                            item.sizeWidth > 0 && item.sizeHeight > 0
+                              ? roundCurrency(item.sizeWidth * item.sizeHeight * count)
+                              : item.quantity;
+                          updateItem(index, {
+                            qtyInputMode: "size",
+                            sizeCount: count,
+                            quantity: sqFt,
+                            unit: "sq ft",
+                          });
+                        } else {
+                          updateItem(index, { qtyInputMode: "direct" });
+                        }
+                      }}
+                    >
+                      <option value="direct">Direct qty / sq ft</option>
+                      <option value="size">Size × Size (auto sq ft)</option>
+                    </select>
+                  </label>
+                  {item.qtyInputMode === "size" ? (
+                    <>
+                      <label className="op-field">
+                        <span>Width (ft)</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={item.sizeWidth || ""}
+                          placeholder="e.g. 10"
+                          onChange={(event) => {
+                            const w = Math.max(0, Number(event.target.value));
+                            const count = item.sizeCount || 1;
+                            updateItem(index, {
+                              sizeWidth: w,
+                              quantity: w > 0 && item.sizeHeight > 0 ? roundCurrency(w * item.sizeHeight * count) : 0,
+                              unit: "sq ft",
+                            });
+                          }}
+                        />
+                      </label>
+                      <label className="op-field">
+                        <span>Height (ft)</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={item.sizeHeight || ""}
+                          placeholder="e.g. 5"
+                          onChange={(event) => {
+                            const h = Math.max(0, Number(event.target.value));
+                            const count = item.sizeCount || 1;
+                            updateItem(index, {
+                              sizeHeight: h,
+                              quantity: item.sizeWidth > 0 && h > 0 ? roundCurrency(item.sizeWidth * h * count) : 0,
+                              unit: "sq ft",
+                            });
+                          }}
+                        />
+                      </label>
+                      <label className="op-field">
+                        <span>No. of banners</span>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={item.sizeCount || ""}
+                          placeholder="1"
+                          onChange={(event) => {
+                            const count = Math.max(1, Number(event.target.value) || 1);
+                            updateItem(index, {
+                              sizeCount: count,
+                              quantity:
+                                item.sizeWidth > 0 && item.sizeHeight > 0
+                                  ? roundCurrency(item.sizeWidth * item.sizeHeight * count)
+                                  : 0,
+                              unit: "sq ft",
+                            });
+                          }}
+                        />
+                      </label>
+                      <label className="op-field">
+                        <span>Total sq ft (auto)</span>
+                        <input
+                          type="number"
+                          value={item.quantity || 0}
+                          readOnly
+                          style={{ background: "#edf3f0", color: "#1d4d3e", fontWeight: 700 }}
+                        />
+                      </label>
+                    </>
+                  ) : (
+                    <>
+                      <label className="op-field">
+                        <span>{quantityLabel}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={item.quantity || ""}
+                          onChange={(event) => updateItem(index, { quantity: Number(event.target.value) })}
+                        />
+                      </label>
+                      <label className="op-field">
+                        <span>Unit</span>
+                        <select
+                          value={item.unit}
+                          onChange={(event) => updateItem(index, { unit: event.target.value })}
+                        >
+                          <option value="sq ft">Square feet</option>
+                          <option value="units">Units</option>
+                          <option value="copies">Copies</option>
+                          <option value="pamphlets">Pamphlets</option>
+                          <option value="job">Job</option>
+                        </select>
+                      </label>
+                    </>
+                  )}
+                  <label className="op-field">
+                    <span>Supplier calculation</span>
+                    <select
+                      value={item.supplierCalcMode}
+                      onChange={(event) =>
+                        updateItem(index, { supplierCalcMode: event.target.value as ExpenseCalcMode })
+                      }
+                    >
+                      {calcModeOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="op-field">
+                    <span>{supplierRateLabel}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={item.supplierRate || ""}
+                      onChange={(event) =>
+                        updateItem(index, {
+                          supplierRate: event.target.value === "" ? 0 : Number(event.target.value),
+                        })
+                      }
+                      placeholder={
+                        item.supplierCalcMode === "per_1000"
+                          ? "e.g. 300"
+                          : item.supplierCalcMode === "total"
+                            ? "e.g. 25700"
+                            : "Rate"
+                      }
+                    />
+                  </label>
+                  <label className="op-field">
+                    <span>Discount (optional)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={item.discount || ""}
+                      onChange={(event) => updateItem(index, { discount: Number(event.target.value) })}
+                      placeholder="Discount"
+                    />
+                  </label>
+                  <label className="op-field">
+                    <span>Client calculation</span>
+                    <select
+                      value={item.clientCalcMode}
+                      onChange={(event) =>
+                        updateItem(index, { clientCalcMode: event.target.value as ExpenseCalcMode })
+                      }
+                    >
+                      {calcModeOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="op-field">
+                    <span>{clientRateLabel}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={item.clientRate || ""}
+                      onChange={(event) =>
+                        updateItem(index, {
+                          clientRate: event.target.value === "" ? 0 : Number(event.target.value),
+                        })
+                      }
+                      placeholder={
+                        item.clientCalcMode === "per_1000"
+                          ? "e.g. 300"
+                          : item.clientCalcMode === "total"
+                            ? "e.g. 29500"
+                            : "Client rate"
+                      }
+                    />
+                  </label>
+                </div>
+
+                {items.length > 1 && (
+                  <div className="op-maintenance-item-figures">
+                    <span>
+                      Supplier bill: <b>{money(row.netAmount)}</b>
+                    </span>
+                    <span>
+                      Client: <b>{money(row.clientBillingAmount)}</b>
+                    </span>
+                    <span className={row.profit < 0 ? "op-loss" : "op-profit"}>
+                      Profit: <b>{money(row.profit)}</b>
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
-        <div className="op-form-grid">
-          <label className="op-field">
-            <span>Supplier calculation</span>
-            <select
-              value={supplierCalcMode}
-              onChange={(event) => setSupplierCalcMode(event.target.value as ExpenseCalcMode)}
-            >
-              {calcModeOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="op-field">
-            <span>{supplierRateLabel}</span>
-            <input
-              name="supplierRate"
-              type="number"
-              min="0"
-              step="0.01"
-              value={supplierRate || ""}
-              onChange={(event) => setSupplierRate(event.target.value === "" ? 0 : Number(event.target.value))}
-              placeholder={supplierCalcMode === "per_1000" ? "e.g. 300" : supplierCalcMode === "total" ? "e.g. 25700" : "Rate"}
-            />
-          </label>
-        </div>
-        <div className="op-form-grid">
-          <label className="op-field">
-            <span>Discount (optional)</span>
-            <input
-              name="discount"
-              type="number"
-              min="0"
-              step="0.01"
-              value={discount || ""}
-              onChange={(event) => setDiscount(Number(event.target.value))}
-              placeholder="Discount amount"
-            />
-          </label>
-          <label className="op-field">
-            <span>Client calculation</span>
-            <select
-              value={clientCalcMode}
-              onChange={(event) => setClientCalcMode(event.target.value as ExpenseCalcMode)}
-            >
-              {calcModeOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="op-form-grid">
-          <label className="op-field">
-            <span>{clientRateLabel}</span>
-            <input
-              name="clientRate"
-              type="number"
-              min="0"
-              step="0.01"
-              value={clientRate || ""}
-              onChange={(event) => setClientRate(event.target.value === "" ? 0 : Number(event.target.value))}
-              placeholder={clientCalcMode === "per_1000" ? "e.g. 300" : clientCalcMode === "total" ? "e.g. 29500" : "Client rate"}
-            />
-          </label>
-        </div>
+
         <section className="op-maintenance-calculation">
           <span>Gross charge</span>
-          <strong>{money(grossAmount)}</strong>
-          {discount > 0 && (
+          <strong>{money(totals.gross)}</strong>
+          {totals.discount > 0 && (
             <>
               <span>Discount</span>
-              <strong className="op-profit">- {money(discount)}</strong>
+              <strong className="op-profit">- {money(totals.discount)}</strong>
             </>
           )}
           <span>Calculated net supplier bill</span>
-          <strong>{money(calculatedAmount)}</strong>
+          <strong>{money(totals.net)}</strong>
           <small>
-            {supplierCalcMode === "per_1000"
-              ? quantity > 0
-                ? `(${quantity.toLocaleString("en-IN")} ÷ 1,000) × ${money(supplierRate)}${discount > 0 ? ` − ${money(discount)} discount` : ""}`
-                : "Enter quantity to calculate at rate per 1,000"
-              : supplierCalcMode === "total"
-                ? quantity > 0
-                  ? `${quantity.toLocaleString("en-IN")} ${unit || "units"} · ${money(supplierRate)} total (${money(roundCurrency((supplierRate / quantity) * 1000))}/1,000)${discount > 0 ? ` − ${money(discount)} discount` : ""}`
-                  : `${money(supplierRate)} lump sum${discount > 0 ? ` − ${money(discount)} discount` : ""}`
-                : quantity > 0
-                  ? `${quantity.toLocaleString("en-IN")} × ${money(supplierRate)}${discount > 0 ? ` − ${money(discount)} discount` : ""}`
-                  : discount > 0
-                    ? `${money(supplierRate)} − ${money(discount)} discount`
-                    : "Enter quantity for quantity × rate, or switch calculation to Total / lump sum"}
+            {items.length > 1
+              ? `${items.length} bills combined`
+              : items[0]?.supplierCalcMode === "per_1000"
+                ? items[0].quantity > 0
+                  ? `(${items[0].quantity.toLocaleString("en-IN")} ÷ 1,000) × ${money(items[0].supplierRate)}${items[0].discount > 0 ? ` − ${money(items[0].discount)} discount` : ""}`
+                  : "Enter quantity to calculate at rate per 1,000"
+                : items[0]?.supplierCalcMode === "total"
+                  ? items[0].quantity > 0
+                    ? `${items[0].quantity.toLocaleString("en-IN")} ${items[0].unit || "units"} · ${money(items[0].supplierRate)} total (${money(roundCurrency((items[0].supplierRate / items[0].quantity) * 1000))}/1,000)${items[0].discount > 0 ? ` − ${money(items[0].discount)} discount` : ""}`
+                    : `${money(items[0]?.supplierRate ?? 0)} lump sum${items[0]?.discount > 0 ? ` − ${money(items[0].discount)} discount` : ""}`
+                  : items[0]?.quantity > 0
+                    ? `${items[0].quantity.toLocaleString("en-IN")} × ${money(items[0].supplierRate)}${items[0].discount > 0 ? ` − ${money(items[0].discount)} discount` : ""}`
+                    : (items[0]?.discount ?? 0) > 0
+                      ? `${money(items[0]?.supplierRate ?? 0)} − ${money(items[0]?.discount ?? 0)} discount`
+                      : "Enter quantity for quantity × rate, or switch calculation to Total / lump sum"}
           </small>
           <span>Amount charged to client</span>
-          <strong>{money(calculatedClientAmount)}</strong>
-          {calculatedClientAmount > 0 && (
+          <strong>{money(totals.client)}</strong>
+          {items.length === 1 && totals.client > 0 && (
             <small>
-              {clientCalcMode === "per_1000" && quantity > 0
-                ? `(${quantity.toLocaleString("en-IN")} ÷ 1,000) × ${money(clientRate)}`
-                : clientCalcMode === "total" && quantity > 0
-                  ? `${quantity.toLocaleString("en-IN")} ${unit || "units"} · ${money(clientRate)} total (${money(roundCurrency((clientRate / quantity) * 1000))}/1,000)`
-                  : clientCalcMode === "per_unit" && quantity > 0
-                    ? `${quantity.toLocaleString("en-IN")} × ${money(clientRate)}`
+              {items[0].clientCalcMode === "per_1000" && items[0].quantity > 0
+                ? `(${items[0].quantity.toLocaleString("en-IN")} ÷ 1,000) × ${money(items[0].clientRate)}`
+                : items[0].clientCalcMode === "total" && items[0].quantity > 0
+                  ? `${items[0].quantity.toLocaleString("en-IN")} ${items[0].unit || "units"} · ${money(items[0].clientRate)} total (${money(roundCurrency((items[0].clientRate / items[0].quantity) * 1000))}/1,000)`
+                  : items[0].clientCalcMode === "per_unit" && items[0].quantity > 0
+                    ? `${items[0].quantity.toLocaleString("en-IN")} × ${money(items[0].clientRate)}`
                     : "Total billed to client"}
             </small>
           )}
           <span>Calculated profit</span>
-          <strong className={calculatedProfit < 0 ? "op-loss" : "op-profit"}>
-            {money(calculatedProfit)}
+          <strong className={totals.profit < 0 ? "op-loss" : "op-profit"}>
+            {money(totals.profit)}
           </strong>
         </section>
         <footer>
@@ -1531,9 +1848,22 @@ export function MaintenanceEntryForm({
               Generate receipt
             </Button>
           )}
+          {!expense && saveMany && (
+            <Button
+              secondary
+              onClick={() => {
+                const form = document.activeElement?.closest("form");
+                if (form && !form.reportValidity()) return;
+                handleSave(true);
+              }}
+            >
+              <Printer size={16} />
+              {items.length > 1 ? `Save & print (${items.length})` : "Save & print"}
+            </Button>
+          )}
           <Button type="submit">
             <Check size={17} />
-            Save record
+            {expense ? "Save record" : items.length > 1 ? `Save ${items.length} bills` : "Save record"}
           </Button>
         </footer>
       </form>
@@ -1545,7 +1875,7 @@ export function MaintenanceEntryForm({
           category={expense?.category ?? category}
           payment={{
             date: expense?.paidDate ?? expense?.date ?? isoToday(),
-            amount: expense?.paidAmount || (expense?.payments?.[0]?.amount ?? calculatedAmount),
+            amount: expense?.paidAmount || (expense?.payments?.[0]?.amount ?? totals.net),
             mode: expense?.payments?.[0]?.mode ?? "Cash",
             reference: expense?.reference,
           }}

@@ -36,7 +36,7 @@ export function MaintenanceLedgerView({ store, setStore, notify, remove }: { sto
   const billed = records.reduce((sum, expense) => sum + expense.amount, 0);
   const paid = records.reduce((sum, expense) => sum + supplierPaid(expense), 0);
   const balance = records.reduce((sum, expense) => sum + supplierBalance(expense), 0);
-  return <><PageHead title="Maintenance payment ledger" detail="Search suppliers and retain every maintenance payment" action="Add maintenance work" onAction={() => setEntryOpen(true)}/><div className="op-toolbar"><label className="op-search"><Search/><input placeholder="Search by supplier name" value={search} onChange={(event) => setSearch(event.target.value)}/></label><p>Showing {records.length} of {allRecords.length} records</p></div><section className="op-metrics three"><Metric label="Supplier bills" value={money(billed)} detail="For the displayed records" icon={ReceiptText}/><Metric label="Paid" value={money(paid)} detail="Opening and installment payments" icon={Check}/><Metric label="Balance" value={money(balance)} detail="Still payable" icon={WalletCards}/></section><section className="op-account-ledger">{records.length ? records.map((expense) => <article className="op-account-entry" key={expense.id}><header><div><b>{expense.paidTo || "Supplier not specified"}</b><span>{expense.category === "Printing" ? "Banner printing" : expense.category} · {expense.clientName || "Internal work"} · {fmt(expense.date)}</span></div><div><b>{money(expense.amount)} bill</b><strong>{money(supplierBalance(expense))} balance</strong></div></header><p>{expense.description}{expense.reference ? ` · ${expense.reference}` : ""}</p><div className="op-installment-list">{expense.paidAmount && expense.paidAmount > 0 ? <span><b>{fmt(expense.paidDate ?? expense.date)}</b>Opening payment<strong>{money(expense.paidAmount)}</strong><button className="op-icon" title="Print receipt" style={{ marginLeft: "8px" }} onClick={() => setReceiptModal({ paidTo: expense.paidTo || "Supplier", description: expense.description, category: expense.category, payment: { date: expense.paidDate ?? expense.date, amount: expense.paidAmount!, mode: "Cash" } })}><Printer size={14}/></button></span> : null}{(expense.payments ?? []).map((payment) => <span key={payment.id}><b>{fmt(payment.date)}</b>{payment.mode ? `${payment.mode} · ` : ""}{payment.reference || payment.note || "Installment"}<strong>{money(payment.amount)}</strong><button className="op-icon" title="Print receipt" style={{ marginLeft: "8px" }} onClick={() => setReceiptModal({ paidTo: expense.paidTo || "Supplier", description: expense.description, category: expense.category, payment })}><Printer size={14}/></button></span>)}</div><footer className="op-maintenance-actions">{supplierBalance(expense) > 0 && <Button secondary onClick={() => setPaymentExpense(expense)}><Banknote size={16}/>Add payment</Button>}<button className="op-icon" title="Delete record" onClick={() => remove("businessExpenses", expense.id)}><Trash2 size={16}/></button></footer></article>) : <div className="op-empty-state"><ReceiptText/><h2>No maintenance payments found</h2><p>{normalizedSearch ? "Try another supplier name." : "Add maintenance work to start the payment ledger."}</p></div>}</section>{entryOpen && <MaintenanceEntryForm store={store} close={() => setEntryOpen(false)} save={(expense) => { setStore((current) => ({ ...current, businessExpenses: [...current.businessExpenses, expense] })); setEntryOpen(false); notify("Maintenance record saved"); }}/>} {paymentExpense && <SupplierPaymentModal expense={paymentExpense} close={() => setPaymentExpense(null)} save={(date, paidAmount, mode, reference, note) => { setStore((current) => ({ ...current, businessExpenses: current.businessExpenses.map((expense) => expense.id === paymentExpense.id ? { ...expense, payments: [...(expense.payments ?? []), { id: nextId(expense.payments ?? []), date, amount: paidAmount, mode, reference, note }] } : expense) })); setPaymentExpense(null); notify("Maintenance payment recorded"); }}/>} {receiptModal && <MaintenancePaymentReceiptModal store={store} paidTo={receiptModal.paidTo} description={receiptModal.description} category={receiptModal.category} payment={receiptModal.payment} close={() => setReceiptModal(null)} />}</>;
+  return <><PageHead title="Maintenance payment ledger" detail="Search suppliers and retain every maintenance payment" action="Add maintenance work" onAction={() => setEntryOpen(true)}/><div className="op-toolbar"><label className="op-search"><Search/><input placeholder="Search by supplier name" value={search} onChange={(event) => setSearch(event.target.value)}/></label><p>Showing {records.length} of {allRecords.length} records</p></div><section className="op-metrics three"><Metric label="Supplier bills" value={money(billed)} detail="For the displayed records" icon={ReceiptText}/><Metric label="Paid" value={money(paid)} detail="Opening and installment payments" icon={Check}/><Metric label="Balance" value={money(balance)} detail="Still payable" icon={WalletCards}/></section><section className="op-account-ledger">{records.length ? records.map((expense) => <article className="op-account-entry" key={expense.id}><header><div><b>{expense.paidTo || "Supplier not specified"}</b><span>{expense.category === "Printing" ? "Banner printing" : expense.category} · {expense.clientName || "Internal work"} · {fmt(expense.date)}</span></div><div><b>{money(expense.amount)} bill</b><strong>{money(supplierBalance(expense))} balance</strong></div></header><p>{expense.description}{expense.reference ? ` · ${expense.reference}` : ""}</p><div className="op-installment-list">{expense.paidAmount && expense.paidAmount > 0 ? <span><b>{fmt(expense.paidDate ?? expense.date)}</b>Opening payment<strong>{money(expense.paidAmount)}</strong><button className="op-icon" title="Print receipt" style={{ marginLeft: "8px" }} onClick={() => setReceiptModal({ paidTo: expense.paidTo || "Supplier", description: expense.description, category: expense.category, payment: { date: expense.paidDate ?? expense.date, amount: expense.paidAmount!, mode: "Cash" } })}><Printer size={14}/></button></span> : null}{(expense.payments ?? []).map((payment) => <span key={payment.id}><b>{fmt(payment.date)}</b>{payment.mode ? `${payment.mode} · ` : ""}{payment.reference || payment.note || "Installment"}<strong>{money(payment.amount)}</strong><button className="op-icon" title="Print receipt" style={{ marginLeft: "8px" }} onClick={() => setReceiptModal({ paidTo: expense.paidTo || "Supplier", description: expense.description, category: expense.category, payment })}><Printer size={14}/></button></span>)}</div><footer className="op-maintenance-actions">{supplierBalance(expense) > 0 && <Button secondary onClick={() => setPaymentExpense(expense)}><Banknote size={16}/>Add payment</Button>}<button className="op-icon" title="Delete record" onClick={() => remove("businessExpenses", expense.id)}><Trash2 size={16}/></button></footer></article>) : <div className="op-empty-state"><ReceiptText/><h2>No maintenance payments found</h2><p>{normalizedSearch ? "Try another supplier name." : "Add maintenance work to start the payment ledger."}</p></div>}</section>{entryOpen && <MaintenanceEntryForm store={store} close={() => setEntryOpen(false)} save={(expense) => { setStore((current) => ({ ...current, businessExpenses: [...current.businessExpenses, expense] })); setEntryOpen(false); notify("Maintenance record saved"); }} saveMany={(expenses) => { setStore((current) => { const baseId = nextId(current.businessExpenses); return { ...current, businessExpenses: [...current.businessExpenses, ...expenses.map((item, idx) => ({ ...item, id: baseId + idx }))] }; }); setEntryOpen(false); notify(expenses.length > 1 ? `${expenses.length} maintenance records saved` : "Maintenance record saved"); }}/>} {paymentExpense && <SupplierPaymentModal expense={paymentExpense} close={() => setPaymentExpense(null)} save={(date, paidAmount, mode, reference, note) => { setStore((current) => ({ ...current, businessExpenses: current.businessExpenses.map((expense) => expense.id === paymentExpense.id ? { ...expense, payments: [...(expense.payments ?? []), { id: nextId(expense.payments ?? []), date, amount: paidAmount, mode, reference, note }] } : expense) })); setPaymentExpense(null); notify("Maintenance payment recorded"); }}/>} {receiptModal && <MaintenancePaymentReceiptModal store={store} paidTo={receiptModal.paidTo} description={receiptModal.description} category={receiptModal.category} payment={receiptModal.payment} close={() => setReceiptModal(null)} />}</>;
 }
 
 function SupplierProfileForm({
@@ -131,7 +131,7 @@ export function SupplierProfilesView({ store, setStore, notify, remove }: { stor
     setEditingProfile(null);
     notify(`Supplier profile "${name}" updated`);
   };
-  return <><PageHead title="Supplier profiles" detail="Supplier transactions, client billing, profit, bulk payments, and running balances" action="Add supplier transaction" onAction={() => setEntryOpen(true)}/><div className="op-toolbar"><label className="op-search"><Search/><input placeholder="Search supplier, client, or work" value={search} onChange={(event) => setSearch(event.target.value)}/></label><p>{profiles.length} suppliers · {allRecords.length} transactions</p></div><section className="op-metrics three"><Metric label="Supplier charges" value={money(totalCharges)} detail="All displayed transactions" icon={ReceiptText}/><Metric label="Amount paid" value={money(totalPaid)} detail="Including bulk payments" icon={Check}/><Metric label="Running balance" value={money(totalCharges - totalPaid)} detail={totalCharges - totalPaid < 0 ? "Advance credit with suppliers" : "Amount payable"} icon={WalletCards}/></section><section className="op-supplier-profiles">{profiles.length ? profiles.map((profile) => <article className="op-supplier-profile" key={profile.supplierName}><header><div><UserRound/><span><h2>{profile.supplierName}</h2>{(profile.phone || profile.address) && <small style={{ display: "block", color: "#64748b" }}>{[profile.phone, profile.address].filter(Boolean).join(" · ")}</small>}<small>{profile.records.length} transactions · {profile.bulkPayments.length} bulk payments</small></span></div><div style={{ display: "flex", gap: "8px", alignItems: "center" }}><button className="op-icon" title={`Edit ${profile.supplierName} profile`} onClick={() => setEditingProfile({ name: profile.supplierName, phone: profile.phone, address: profile.address })}><Pencil size={16}/></button><Button secondary onClick={() => setPaymentSupplier(profile.supplierName)}><Banknote size={16}/>Add bulk payment</Button><button className="op-icon delete" title={`Delete ${profile.supplierName} profile`} onClick={() => deleteSupplierProfile(profile.supplierName)}><Trash2 size={16}/></button></div></header><div className="op-supplier-summary"><p><span>Supplier charges</span><b>{money(profile.charges)}</b></p><p><span>Paid</span><b>{money(profile.paid)}</b></p><p><span>Client billing</span><b>{money(profile.clientBilling)}</b></p><p><span>Profit</span><b className={profile.profit < 0 ? "op-loss" : "op-profit"}>{money(profile.profit)}</b></p><p><span>Balance</span><strong className={profile.balance < 0 ? "op-profit" : "op-loss"}>{money(profile.balance)}</strong></p></div><div className="op-supplier-transactions">{profile.records.map((expense) => <div key={expense.id}><time>{fmt(expense.date)}</time><span><b>{expense.clientName || "Direct maintenance"}</b><small>{expense.category === "Printing" ? "Banner printing" : expense.category}{expense.description ? ` · ${expense.description}` : ""}{expense.campaignId ? " · Campaign linked" : ""} · {expense.quantity || 0} {expense.unit || "units"}{expense.supplierCalcMode === "per_1000" ? ` @ ${money(expense.supplierRate ?? expense.amount)} / 1,000` : expense.supplierCalcMode === "total" ? ` · Total ${money(expense.supplierRate ?? expense.amount)}` : ` × ${money(expense.supplierRate ?? expense.amount)}`}{expense.discount ? ` · Disc: ${money(expense.discount)}` : ""}</small></span><b>{money(expense.amount)}</b><strong className={expenseProfit(expense) < 0 ? "op-loss" : "op-profit"}>{money(expenseProfit(expense))} profit</strong><button className="op-icon" title="Delete transaction" onClick={() => remove("businessExpenses", expense.id)}><Trash2 size={16}/></button></div>)}{profile.bulkPayments.map((payment) => <div className="is-payment" key={`payment-${payment.id}`}><time>{fmt(payment.date)}</time><span><b>Bulk payment ({payment.mode || "Cash"})</b><small>{payment.reference || payment.note || "Supplier account payment"}</small></span><b>{money(payment.amount)}</b><strong>Credit</strong><button className="op-icon" title="Print receipt" onClick={() => setReceiptModal({ paidTo: profile.supplierName, description: "Bulk supplier account payment", payment })}><Printer size={16}/></button><button className="op-icon" title="Delete bulk payment" onClick={() => { if (!window.confirm("Delete this bulk supplier payment?")) return; setStore((current) => ({ ...current, supplierPayments: (current.supplierPayments ?? []).filter((item) => item.id !== payment.id) })); notify("Bulk supplier payment deleted"); }}><Trash2 size={16}/></button></div>)}</div></article>) : <div className="op-empty-state"><ReceiptText/><h2>No supplier profiles found</h2><p>{normalizedSearch ? "Try another search." : "Add a supplier transaction to create the first profile."}</p></div>}</section>{editingProfile && <SupplierProfileForm initialData={editingProfile} close={() => setEditingProfile(null)} save={saveEditedProfile}/>} {entryOpen && <MaintenanceEntryForm store={store} close={() => setEntryOpen(false)} save={(expense) => { setStore((current) => ({ ...current, businessExpenses: [...current.businessExpenses, expense] })); setEntryOpen(false); notify("Supplier transaction saved"); }}/>} {selectedProfile && <SupplierBulkPaymentModal supplierName={selectedProfile.supplierName} balance={selectedProfile.balance} close={() => setPaymentSupplier(null)} save={(date, paymentAmount, mode, reference, note) => { setStore((current) => { const supplierPayments = current.supplierPayments ?? []; return { ...current, supplierPayments: [...supplierPayments, { id: nextId(supplierPayments), supplierName: selectedProfile.supplierName, date, amount: paymentAmount, mode, reference, note }] }; }); setPaymentSupplier(null); notify("Bulk supplier payment saved"); }}/>} {receiptModal && <MaintenancePaymentReceiptModal store={store} paidTo={receiptModal.paidTo} description={receiptModal.description} category={receiptModal.category} payment={receiptModal.payment} close={() => setReceiptModal(null)} />}</>;
+  return <><PageHead title="Supplier profiles" detail="Supplier transactions, client billing, profit, bulk payments, and running balances" action="Add supplier transaction" onAction={() => setEntryOpen(true)}/><div className="op-toolbar"><label className="op-search"><Search/><input placeholder="Search supplier, client, or work" value={search} onChange={(event) => setSearch(event.target.value)}/></label><p>{profiles.length} suppliers · {allRecords.length} transactions</p></div><section className="op-metrics three"><Metric label="Supplier charges" value={money(totalCharges)} detail="All displayed transactions" icon={ReceiptText}/><Metric label="Amount paid" value={money(totalPaid)} detail="Including bulk payments" icon={Check}/><Metric label="Running balance" value={money(totalCharges - totalPaid)} detail={totalCharges - totalPaid < 0 ? "Advance credit with suppliers" : "Amount payable"} icon={WalletCards}/></section><section className="op-supplier-profiles">{profiles.length ? profiles.map((profile) => <article className="op-supplier-profile" key={profile.supplierName}><header><div><UserRound/><span><h2>{profile.supplierName}</h2>{(profile.phone || profile.address) && <small style={{ display: "block", color: "#64748b" }}>{[profile.phone, profile.address].filter(Boolean).join(" · ")}</small>}<small>{profile.records.length} transactions · {profile.bulkPayments.length} bulk payments</small></span></div><div style={{ display: "flex", gap: "8px", alignItems: "center" }}><button className="op-icon" title={`Edit ${profile.supplierName} profile`} onClick={() => setEditingProfile({ name: profile.supplierName, phone: profile.phone, address: profile.address })}><Pencil size={16}/></button><Button secondary onClick={() => setPaymentSupplier(profile.supplierName)}><Banknote size={16}/>Add bulk payment</Button><button className="op-icon delete" title={`Delete ${profile.supplierName} profile`} onClick={() => deleteSupplierProfile(profile.supplierName)}><Trash2 size={16}/></button></div></header><div className="op-supplier-summary"><p><span>Supplier charges</span><b>{money(profile.charges)}</b></p><p><span>Paid</span><b>{money(profile.paid)}</b></p><p><span>Client billing</span><b>{money(profile.clientBilling)}</b></p><p><span>Profit</span><b className={profile.profit < 0 ? "op-loss" : "op-profit"}>{money(profile.profit)}</b></p><p><span>Balance</span><strong className={profile.balance < 0 ? "op-profit" : "op-loss"}>{money(profile.balance)}</strong></p></div><div className="op-supplier-transactions">{profile.records.map((expense) => <div key={expense.id}><time>{fmt(expense.date)}</time><span><b>{expense.clientName || "Direct maintenance"}</b><small>{expense.category === "Printing" ? "Banner printing" : expense.category}{expense.description ? ` · ${expense.description}` : ""}{expense.campaignId ? " · Campaign linked" : ""} · {expense.quantity || 0} {expense.unit || "units"}{expense.supplierCalcMode === "per_1000" ? ` @ ${money(expense.supplierRate ?? expense.amount)} / 1,000` : expense.supplierCalcMode === "total" ? ` · Total ${money(expense.supplierRate ?? expense.amount)}` : ` × ${money(expense.supplierRate ?? expense.amount)}`}{expense.discount ? ` · Disc: ${money(expense.discount)}` : ""}</small></span><b>{money(expense.amount)}</b><strong className={expenseProfit(expense) < 0 ? "op-loss" : "op-profit"}>{money(expenseProfit(expense))} profit</strong><button className="op-icon" title="Delete transaction" onClick={() => remove("businessExpenses", expense.id)}><Trash2 size={16}/></button></div>)}{profile.bulkPayments.map((payment) => <div className="is-payment" key={`payment-${payment.id}`}><time>{fmt(payment.date)}</time><span><b>Bulk payment ({payment.mode || "Cash"})</b><small>{payment.reference || payment.note || "Supplier account payment"}</small></span><b>{money(payment.amount)}</b><strong>Credit</strong><button className="op-icon" title="Print receipt" onClick={() => setReceiptModal({ paidTo: profile.supplierName, description: "Bulk supplier account payment", payment })}><Printer size={16}/></button><button className="op-icon" title="Delete bulk payment" onClick={() => { if (!window.confirm("Delete this bulk supplier payment?")) return; setStore((current) => ({ ...current, supplierPayments: (current.supplierPayments ?? []).filter((item) => item.id !== payment.id) })); notify("Bulk supplier payment deleted"); }}><Trash2 size={16}/></button></div>)}</div></article>) : <div className="op-empty-state"><ReceiptText/><h2>No supplier profiles found</h2><p>{normalizedSearch ? "Try another search." : "Add a supplier transaction to create the first profile."}</p></div>}</section>{editingProfile && <SupplierProfileForm initialData={editingProfile} close={() => setEditingProfile(null)} save={saveEditedProfile}/>} {entryOpen && <MaintenanceEntryForm store={store} close={() => setEntryOpen(false)} save={(expense) => { setStore((current) => ({ ...current, businessExpenses: [...current.businessExpenses, expense] })); setEntryOpen(false); notify("Supplier transaction saved"); }} saveMany={(expenses) => { setStore((current) => { const baseId = nextId(current.businessExpenses); return { ...current, businessExpenses: [...current.businessExpenses, ...expenses.map((item, idx) => ({ ...item, id: baseId + idx }))] }; }); setEntryOpen(false); notify(expenses.length > 1 ? `${expenses.length} supplier transactions saved` : "Supplier transaction saved"); }}/>} {selectedProfile && <SupplierBulkPaymentModal supplierName={selectedProfile.supplierName} balance={selectedProfile.balance} close={() => setPaymentSupplier(null)} save={(date, paymentAmount, mode, reference, note) => { setStore((current) => { const supplierPayments = current.supplierPayments ?? []; return { ...current, supplierPayments: [...supplierPayments, { id: nextId(supplierPayments), supplierName: selectedProfile.supplierName, date, amount: paymentAmount, mode, reference, note }] }; }); setPaymentSupplier(null); notify("Bulk supplier payment saved"); }}/>} {receiptModal && <MaintenancePaymentReceiptModal store={store} paidTo={receiptModal.paidTo} description={receiptModal.description} category={receiptModal.category} payment={receiptModal.payment} close={() => setReceiptModal(null)} />}</>;
 }
 
 export function SupplierStatementPrint({ store, supplierName, records, payments, close }: { store: FleetStore; supplierName: string; records: FleetStore["businessExpenses"]; payments: FleetStore["supplierPayments"]; close: () => void }) {
@@ -292,6 +292,14 @@ export function SupplierCardsView({
   const [editingCharge, setEditingCharge] = useState<FleetStore["businessExpenses"][number] | null>(null);
   const [paymentSupplier, setPaymentSupplier] = useState<string | null>(null);
   const [printSupplier, setPrintSupplier] = useState<string | null>(null);
+  const [selectedChargeIds, setSelectedChargeIds] = useState<Set<number>>(() => new Set());
+  const [customPrint, setCustomPrint] = useState<{
+    supplierName: string;
+    phone?: string;
+    address?: string;
+    records: FleetStore["businessExpenses"];
+    payments: FleetStore["supplierPayments"];
+  } | null>(null);
   const [expandedSuppliers, setExpandedSuppliers] = useState<Set<string>>(() => new Set());
   const [receiptModal, setReceiptModal] = useState<{ paidTo: string; description?: string; category?: string; payment: { id?: number; date: string; amount: number; mode?: PaymentMode; reference?: string; note?: string } } | null>(null);
 
@@ -555,6 +563,7 @@ export function SupplierCardsView({
           profiles.map((profile, index) => {
             const isCollapsed = !expandedSuppliers.has(supplierKey(profile.supplierName));
             const transactionsId = `supplier-transactions-${profile.supplierName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${index}`;
+            const selectedRecords = profile.records.filter((expense) => selectedChargeIds.has(expense.id));
             return (
             <article className="op-supplier-profile" key={profile.supplierName}>
               <header>
@@ -597,6 +606,23 @@ export function SupplierCardsView({
                   </span>
                 </div>
                 <span className="op-supplier-card-actions">
+                  {selectedRecords.length > 0 && (
+                    <Button
+                      secondary
+                      onClick={() =>
+                        setCustomPrint({
+                          supplierName: profile.supplierName,
+                          phone: profile.phone,
+                          address: profile.address,
+                          records: selectedRecords,
+                          payments: [],
+                        })
+                      }
+                    >
+                      <Printer size={16} />
+                      Print selected ({selectedRecords.length})
+                    </Button>
+                  )}
                   <Button secondary onClick={() => setChargeSupplier(profile.supplierName)}>
                     <Plus size={16} />
                     Add charge
@@ -649,13 +675,35 @@ export function SupplierCardsView({
               <div className="op-supplier-transactions" id={transactionsId}>
                 {profile.records.map((expense) => (
                   <div key={expense.id}>
-                    <time>{fmt(expense.date)}</time>
+                    <time>
+                      <label style={{ display: "flex", alignItems: "center", gap: "7px", cursor: "pointer" }}>
+                        <input
+                          type="checkbox"
+                          checked={selectedChargeIds.has(expense.id)}
+                          aria-label={`Select charge from ${fmt(expense.date)}`}
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setSelectedChargeIds((current) => {
+                              const next = new Set(current);
+                              if (checked) next.add(expense.id);
+                              else next.delete(expense.id);
+                              return next;
+                            });
+                          }}
+                          style={{ width: "15px", height: "15px", accentColor: "#236c58", flexShrink: 0 }}
+                        />
+                        <span>{fmt(expense.date)}</span>
+                      </label>
+                    </time>
                     <span>
                       <b>{expense.clientName || "Direct maintenance"}</b>
                       <small>
                         {expense.category === "Printing" ? "Banner printing" : expense.category}
                         {expense.description ? ` · ${expense.description}` : ""}
-                        {expense.campaignId ? " · Campaign linked" : ""} · {expense.quantity || 0} {expense.unit || "units"}
+                        {expense.campaignId ? " · Campaign linked" : ""} ·{" "}
+                        {expense.sizeWidth && expense.sizeHeight
+                          ? `${expense.sizeWidth}×${expense.sizeHeight} ft${(expense.sizeCount ?? 1) > 1 ? ` × ${expense.sizeCount}` : ""} (${expense.quantity || 0} sq ft)`
+                          : `${expense.quantity || 0} ${expense.unit || "units"}`}
                         {expense.supplierCalcMode === "per_1000"
                           ? ` @ ${money(expense.supplierRate ?? expense.amount)} / 1,000`
                           : expense.supplierCalcMode === "total"
@@ -761,6 +809,39 @@ export function SupplierCardsView({
             setEditingCharge(null);
             notify(editingCharge ? "Supplier charge updated" : "Supplier charge saved");
           }}
+          saveMany={(expenses, openPrint) => {
+            setStore((current) => {
+              const baseId = nextId(current.businessExpenses);
+              const normalized = expenses.map((item, idx) => ({ ...item, id: editingCharge ? item.id : baseId + idx }));
+              return {
+                ...current,
+                businessExpenses: editingCharge
+                  ? current.businessExpenses.map((item) => (item.id === normalized[0].id ? normalized[0] : item))
+                  : [...current.businessExpenses, ...normalized],
+              };
+            });
+            const supplier = expenses[0]?.paidTo ?? chargeSupplier ?? "";
+            if (supplier) expandSupplier(supplier);
+            if (openPrint && supplier) {
+              const profileInfo = profiles.find((p) => p.supplierName.toLowerCase() === supplier.toLowerCase());
+              setCustomPrint({
+                supplierName: profileInfo?.supplierName ?? supplier,
+                phone: profileInfo?.phone,
+                address: profileInfo?.address,
+                records: expenses,
+                payments: [],
+              });
+            }
+            setChargeSupplier(null);
+            setEditingCharge(null);
+            notify(
+              editingCharge
+                ? "Supplier charge updated"
+                : expenses.length > 1
+                  ? `${expenses.length} supplier bills saved`
+                  : "Supplier charge saved",
+            );
+          }}
         />
       )}
       {selectedPaymentProfile && (
@@ -791,6 +872,16 @@ export function SupplierCardsView({
             setPaymentSupplier(null);
             notify("Bulk supplier payment saved");
           }}
+        />
+      )}
+      {customPrint && (
+        <AscendingSupplierLedgerPrint
+          supplierName={customPrint.supplierName}
+          phone={customPrint.phone}
+          address={customPrint.address}
+          records={customPrint.records}
+          payments={customPrint.payments}
+          close={() => setCustomPrint(null)}
         />
       )}
       {selectedPrintProfile && (

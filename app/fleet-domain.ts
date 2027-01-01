@@ -400,6 +400,9 @@ export type BusinessExpense = {
   reference: string;
   quantity?: number;
   unit?: string;
+  sizeWidth?: number;
+  sizeHeight?: number;
+  sizeCount?: number;
   supplierRate?: number;
   supplierCalcMode?: ExpenseCalcMode;
   discount?: number;
