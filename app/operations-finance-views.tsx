@@ -229,6 +229,7 @@ export function BillingView({
       invoiceNum.includes(query) ||
       bill.client.firmName.toLowerCase().includes(query) ||
       (bill.client.ownerName || "").toLowerCase().includes(query) ||
+      (bill.subject || "").toLowerCase().includes(query) ||
       bill.client.mobile.includes(query) ||
       bill.status.toLowerCase().includes(query)
     );

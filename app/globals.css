@@ -423,6 +423,7 @@ button, input, select { font: inherit; letter-spacing: 0; }
 .invoice-meta > p:first-child { border-right: 1px solid #222; }
 .invoice-bill-to { min-height: 48px; grid-column: 1 / -1; }
 .invoice-bill-to span { color: #555; }
+.invoice-subject { grid-column: 1 / -1; }
 .invoice-table, .invoice-expenses { width: 100%; border-collapse: collapse; }
 .invoice-table th, .invoice-table td, .invoice-expenses th, .invoice-expenses td { padding: 5px 8px; border-right: 1px solid #222; border-bottom: 1px solid #222; }
 .invoice-table th:last-child, .invoice-table td:last-child, .invoice-expenses th:last-child, .invoice-expenses td:last-child { border-right: 0; }
@@ -2222,6 +2223,7 @@ button, input, select { font: inherit; letter-spacing: 0; }
   .invoice-meta > p { padding: 5px 8px !important; font-size: 12px !important; margin: 0 !important; }
   .invoice-meta > p:first-child { border-right: 1px solid #222 !important; }
   .invoice-bill-to { grid-column: 1 / -1 !important; border-top: 1px solid #222 !important; padding: 5px 8px !important; }
+  .invoice-subject { grid-column: 1 / -1 !important; border-top: 1px solid #222 !important; padding: 5px 8px !important; }
 
   /* Tables in invoice */
   .invoice-table,

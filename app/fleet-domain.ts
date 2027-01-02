@@ -222,12 +222,14 @@ export type BillPayment = {
   mode: PaymentMode;
   reference: string;
   note: string;
+  subject?: string;
 };
 
 export type Bill = {
   id: number;
   number: number;
   billDate: ISODate;
+  subject?: string;
   clientId: number;
   client: ClientSnapshot;
   vehicleLines: BillVehicleLine[];
@@ -264,6 +266,7 @@ export type Quotation = {
   number: number;
   quotationDate: ISODate;
   validUntil?: ISODate;
+  subject?: string;
   clientId: number;
   client: ClientSnapshot;
   vehicleLines: BillVehicleLine[];
@@ -285,6 +288,7 @@ export type ClientReceipt = {
   id: number;
   number: number;
   receiptDate: ISODate;
+  subject?: string;
   clientId: number;
   client: ClientSnapshot;
   amount: number;
@@ -329,6 +333,7 @@ export type OtherBill = {
   id: number;
   number: number;
   billDate: ISODate;
+  subject?: string;
   clientId: number;
   client: ClientSnapshot;
   category: OtherBillCategory;

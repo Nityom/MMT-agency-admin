@@ -70,6 +70,7 @@ export function ClientReceiptFormModal({
     receipt?.paymentMode ?? "Cash",
   );
   const [reference, setReference] = useState<string>(receipt?.reference ?? "");
+  const [subject, setSubject] = useState<string>(receipt?.subject ?? "");
   const [note, setNote] = useState<string>(receipt?.note ?? "");
   const [enableLoss, setEnableLoss] = useState<boolean>((receipt?.lossAmount ?? 0) > 0);
   const [lossAmount, setLossAmount] = useState<number | string>(receipt?.lossAmount ?? "");
@@ -113,6 +114,7 @@ export function ClientReceiptFormModal({
       id: receipt?.id ?? nextId(store.receipts ?? []),
       number: receiptNumber,
       receiptDate,
+      subject: subject.trim() || undefined,
       clientId,
       client: clientSnapshot,
       amount: numAmount,
@@ -282,6 +284,16 @@ export function ClientReceiptFormModal({
             />
           </label>
         </div>
+
+        <label className="op-field">
+          <span>Subject Title (Optional)</span>
+          <input
+            type="text"
+            placeholder="e.g. Advance for Rickshaw Campaign"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+          />
+        </label>
 
         <label className="op-field">
           <span>Purpose / Note / Remarks (Optional)</span>
@@ -570,6 +582,11 @@ export function ClientReceiptViewModal({
                 {receipt.client.address ? ` · ${receipt.client.address}` : ""}
               </span>
             </p>
+            {receipt.subject && (
+              <p className="invoice-subject">
+                <b>Subject:</b> {receipt.subject}
+              </p>
+            )}
           </section>
 
           <table className="invoice-table" style={{ margin: "14px 0" }}>
@@ -705,6 +722,7 @@ export function ClientReceiptsRegister({
         const owner = (r.client?.ownerName || "").toLowerCase();
         const mobile = r.client?.mobile || "";
         const note = (r.note || "").toLowerCase();
+        const subjectText = (r.subject || "").toLowerCase();
         const ref = (r.reference || "").toLowerCase();
         const invNum = r.billNumber ? `inv-${String(r.billNumber).padStart(4, "0")}`.toLowerCase() : "";
 
@@ -714,6 +732,7 @@ export function ClientReceiptsRegister({
           owner.includes(q) ||
           mobile.includes(q) ||
           note.includes(q) ||
+          subjectText.includes(q) ||
           ref.includes(q) ||
           invNum.includes(q)
         );

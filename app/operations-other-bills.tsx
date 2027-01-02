@@ -77,6 +77,7 @@ function OtherBillForm({
   const [category, setCategory] = useState<OtherBillCategory>(
     bill?.category ?? "Paper",
   );
+  const [subject, setSubject] = useState(bill?.subject ?? "");
   const [discount, setDiscount] = useState(bill?.discount ?? 0);
   const [enableLoss, setEnableLoss] = useState<boolean>((bill?.lossAmount ?? 0) > 0);
   const [lossAmount, setLossAmount] = useState<number>(bill?.lossAmount ?? 0);
@@ -197,6 +198,7 @@ function OtherBillForm({
       id: bill?.id ?? nextId(store.otherBills),
       number: bill?.number ?? store.nextOtherBillNumber,
       billDate: input(data, "billDate"),
+      subject: subject.trim() || undefined,
       clientId: client.id,
       client: {
         firmName: client.firmName,
@@ -345,13 +347,24 @@ function OtherBillForm({
             </select>
           </label>
         </div>
-        <FormField
-          label="Bill date"
-          name="billDate"
-          type="date"
-          defaultValue={bill?.billDate ?? isoToday()}
-          required
-        />
+        <div className="op-form-grid">
+          <FormField
+            label="Bill date"
+            name="billDate"
+            type="date"
+            defaultValue={bill?.billDate ?? isoToday()}
+            required
+          />
+          <label className="op-field">
+            <span>Subject title (optional)</span>
+            <input
+              type="text"
+              placeholder="e.g. Newspaper / Calendar Advertisement"
+              value={subject}
+              onChange={(event) => setSubject(event.target.value)}
+            />
+          </label>
+        </div>
         <div className="op-section-title">
           <h2>Bill items</h2>
           <Button
@@ -905,6 +918,11 @@ function OtherBillPrint({
                 {bill.client.mobile} · {bill.client.email}
               </span>
             </p>
+            {bill.subject && (
+              <p className="invoice-subject">
+                <b>Subject:</b> {bill.subject}
+              </p>
+            )}
           </section>
           <table className="invoice-table">
             <thead>
@@ -1264,6 +1282,7 @@ export function OtherBillsView({
         .map((it) => `${it.description}`)
         .join(" ")
         .toLowerCase();
+      const subjectStr = (bill.subject ?? "").toLowerCase();
       const categoryStr = bill.category.toLowerCase();
 
       const matchesSearch =
@@ -1271,6 +1290,7 @@ export function OtherBillsView({
         billNoStr.includes(normalizedSearch) ||
         clientStr.includes(normalizedSearch) ||
         itemsStr.includes(normalizedSearch) ||
+        subjectStr.includes(normalizedSearch) ||
         categoryStr.includes(normalizedSearch);
 
       if (!matchesSearch) return false;

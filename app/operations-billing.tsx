@@ -240,6 +240,7 @@ export function BillingComposer({
     0;
   const [clientId, setClientId] = useState(initialBillingClientId);
   const [billDate, setBillDate] = useState(initialBillDate);
+  const [subject, setSubject] = useState(bill?.subject ?? "");
 
   const getPreviousUnpaidBills = (targetClientId: number) => {
     const cObj = store.clients.find((c) => c.id === targetClientId);
@@ -473,6 +474,7 @@ export function BillingComposer({
       id: bill?.id ?? nextId(store.bills),
       number: bill?.number ?? nextBillNumber(store.bills, store.nextBillNumber),
       billDate,
+      subject: subject.trim() || undefined,
       clientId: finalClientId,
       client: {
         firmName: client.firmName,
@@ -574,6 +576,15 @@ export function BillingComposer({
                     ),
                   );
               }}
+            />
+          </label>
+          <label className="op-field" style={{ gridColumn: "1 / -1" }}>
+            <span>Subject title (optional)</span>
+            <input
+              type="text"
+              placeholder="e.g. Rickshaw Advertisement Campaign - Wardha"
+              value={subject}
+              onChange={(event) => setSubject(event.target.value)}
             />
           </label>
         </div>
@@ -1333,6 +1344,7 @@ export function QuotationComposer({
 }) {
   const [clientId, setClientId] = useState(store.clients[0]?.id ?? 0);
   const [quotationDate, setQuotationDate] = useState(isoToday);
+  const [subject, setSubject] = useState("");
   const [inclusions, setInclusions] = useState(() => quotationInclusionFacilities());
   const newLine = (vehicleId = store.vehicles[0]?.id ?? 0): BillLineDraft => {
     const vehicle = store.vehicles.find((item) => item.id === vehicleId);
@@ -1386,6 +1398,7 @@ export function QuotationComposer({
       id: 0,
       number: nextBillNumber(store.bills, store.nextBillNumber),
       billDate: quotationDate,
+      subject: subject.trim() || undefined,
       clientId,
       client: {
         firmName: client.firmName,
@@ -1431,6 +1444,15 @@ export function QuotationComposer({
               type="date"
               value={quotationDate}
               onChange={(event) => setQuotationDate(event.target.value)}
+            />
+          </label>
+          <label className="op-field" style={{ gridColumn: "1 / -1" }}>
+            <span>Subject title (optional)</span>
+            <input
+              type="text"
+              placeholder="e.g. Proposal for Rickshaw Advertisement Campaign"
+              value={subject}
+              onChange={(event) => setSubject(event.target.value)}
             />
           </label>
         </div>
@@ -1672,6 +1694,7 @@ export function BillPaymentModal({
     note: string,
     lossOptions?: { lossAmount: number; lossReason?: string },
     tdsOptions?: { tdsAmount: number; tdsNote?: string },
+    subject?: string,
   ) => void;
 }) {
   const balance = billBalance(bill);
@@ -1687,6 +1710,7 @@ export function BillPaymentModal({
   const [mode, setMode] = useState<PaymentMode>(bill.paymentMode || "Cash");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
+  const [subject, setSubject] = useState(bill.subject ?? "");
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1702,7 +1726,7 @@ export function BillPaymentModal({
       recordTds && tdsAmount > 0
         ? { tdsAmount: Math.min(tdsAmount, remainingUnpaid), tdsNote: tdsNote.trim() }
         : undefined;
-    save(date, payAmount, mode, reference, note, lossOpts, tdsOpts);
+    save(date, payAmount, mode, reference, note, lossOpts, tdsOpts, subject.trim() || undefined);
   };
 
   return (
@@ -1780,6 +1804,15 @@ export function BillPaymentModal({
         </div>
         {payAmount > 0 && (
           <>
+            <label className="op-field">
+              <span>Subject title (optional)</span>
+              <input
+                type="text"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="e.g. Payment against Campaign Bill"
+              />
+            </label>
             <label className="op-field">
               <span>Transaction / receipt reference</span>
               <input
@@ -2847,6 +2880,7 @@ export function ConsolidatedInvoice({
             <section className="op-consolidated-bill" key={bill.id}>
               <header>
                 <h2>INV-{String(bill.number).padStart(4, "0")}</h2>
+                {bill.subject && <span>{bill.subject}</span>}
                 <span>{fmt(bill.billDate)}</span>
               </header>
               <table className="invoice-table">
@@ -2987,6 +3021,7 @@ export function ConsolidatedInvoice({
             <section className="op-consolidated-bill" key={bill.id}>
               <header>
                 <h2>INV-{String(bill.number).padStart(4, "0")}</h2>
+                {bill.subject && <span>{bill.subject}</span>}
                 <span>{fmt(bill.billDate)}</span>
               </header>
               <table className="invoice-table">
@@ -3152,6 +3187,11 @@ export function Invoice({
                 {bill.client.mobile} · {bill.client.email}
               </span>
             </p>
+            {bill.subject && (
+              <p className="invoice-subject">
+                <b>Subject:</b> {bill.subject}
+              </p>
+            )}
             {bill.carriedToBillNumber && (
               <p style={{ gridColumn: "1 / -1", padding: "8px 12px", background: "#fef3c7", border: "1px solid #fde68a", borderRadius: "6px", color: "#92400e", fontSize: "12.5px", fontWeight: 600 }}>
                 ℹ️ Note: Unpaid balance from this bill was settled &amp; carried forward into Bill INV-{String(bill.carriedToBillNumber).padStart(4, "0")}.
@@ -3403,6 +3443,7 @@ export function CampaignQuotation({
   close: () => void;
 }) {
   const [quotationDate, setQuotationDate] = useState(isoToday);
+  const [subject, setSubject] = useState("");
   const [inclusions, setInclusions] = useState(() => quotationInclusionFacilities());
   const vehicleLines = bookingVehicleLines(
     store,
@@ -3441,6 +3482,15 @@ export function CampaignQuotation({
               required
             />
           </label>
+          <label className="op-field">
+            <span>Subject title (optional)</span>
+            <input
+              type="text"
+              placeholder="e.g. Proposal for Campaign"
+              value={subject}
+              onChange={(event) => setSubject(event.target.value)}
+            />
+          </label>
           <QuotationInclusionFields facilities={inclusions} onChange={setInclusions} />
         </section>
         <article className="invoice-sheet op-invoice op-quotation">
@@ -3464,6 +3514,11 @@ export function CampaignQuotation({
                 {booking.client.address ? ` · ${booking.client.address}` : ""}
               </span>
             </p>
+            {subject.trim() && (
+              <p className="invoice-subject">
+                <b>Subject:</b> {subject.trim()}
+              </p>
+            )}
           </section>
           <table className="invoice-table">
             <thead>
@@ -3592,6 +3647,7 @@ export function BillReceipt({
   const paymentMode = activePayment ? activePayment.mode : bill.paymentMode;
   const paymentRef = activePayment ? activePayment.reference : "Advance payment";
   const paymentNote = activePayment ? activePayment.note : "";
+  const receiptSubject = activePayment?.subject ?? bill.subject ?? "";
   const totalPaid = billPaid(bill);
   const balance = billBalance(bill);
   const receiptNo = activePayment
@@ -3607,6 +3663,7 @@ export function BillReceipt({
   const [editMode, setEditMode] = useState<PaymentMode>(paymentMode);
   const [editRef, setEditRef] = useState(paymentRef || "");
   const [editNote, setEditNote] = useState(paymentNote || "");
+  const [editSubject, setEditSubject] = useState(receiptSubject);
   const [enableLoss, setEnableLoss] = useState<boolean>((bill.lossAmount ?? 0) > 0);
   const [editLossAmount, setEditLossAmount] = useState<number | string>(bill.lossAmount ?? "");
   const [editLossReason, setEditLossReason] = useState<string>(bill.lossReason ?? "Client underpayment settlement");
@@ -3622,6 +3679,7 @@ export function BillReceipt({
     setEditMode(paymentMode);
     setEditRef(paymentRef || "");
     setEditNote(paymentNote || "");
+    setEditSubject(receiptSubject);
     setEnableLoss((bill.lossAmount ?? 0) > 0);
     setEditLossAmount(bill.lossAmount ?? "");
     setEditLossReason(bill.lossReason ?? "Client underpayment settlement");
@@ -3643,7 +3701,7 @@ export function BillReceipt({
     if (activePayment) {
       let updatedPayments = bill.payments.map((p) =>
         p.id === activePayment.id
-          ? { ...p, date: editDate, amount: numAmount, mode: editMode, reference: editRef.trim(), note: editNote.trim() }
+          ? { ...p, date: editDate, amount: numAmount, mode: editMode, reference: editRef.trim(), note: editNote.trim(), subject: editSubject.trim() || undefined }
           : p
       );
       const rawPaid = bill.advanceReceived + updatedPayments.reduce((sum, p) => sum + p.amount, 0);
@@ -3686,6 +3744,7 @@ export function BillReceipt({
         advanceReceived: adv,
         billDate: editDate,
         paymentMode: editMode,
+        subject: editSubject.trim() || undefined,
         lossAmount: activeLoss > 0 ? activeLoss : undefined,
         lossReason: activeLoss > 0 ? editLossReason.trim() : undefined,
         lossDate: activeLoss > 0 ? editLossDate : undefined,
@@ -3788,6 +3847,15 @@ export function BillReceipt({
                   </select>
                 </label>
               </div>
+              <label className="op-field">
+                <span>Subject title (optional)</span>
+                <input
+                  type="text"
+                  value={editSubject}
+                  onChange={(e) => setEditSubject(e.target.value)}
+                  placeholder="e.g. Payment against Campaign Bill"
+                />
+              </label>
               <label className="op-field">
                 <span>Transaction / Reference</span>
                 <input
@@ -4004,6 +4072,11 @@ export function BillReceipt({
                 {bill.client.address ? ` · ${bill.client.address}` : ""}
               </span>
             </p>
+            {receiptSubject && (
+              <p className="invoice-subject">
+                <b>Subject:</b> {receiptSubject}
+              </p>
+            )}
           </section>
           <table className="invoice-table" style={{ margin: "14px 0" }}>
             <thead>

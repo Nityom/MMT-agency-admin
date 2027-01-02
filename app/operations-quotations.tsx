@@ -99,6 +99,7 @@ export function QuotationEditorModal({
   const [validUntil, setValidUntil] = useState(
     quotation?.validUntil || ""
   );
+  const [subject, setSubject] = useState(quotation?.subject || "");
 
   const matchingClients = store.clients.filter((client) => {
     const q = clientQuery.trim().toLowerCase();
@@ -197,6 +198,7 @@ export function QuotationEditorModal({
       number: quotation?.number || nextQuotationNumber(store.quotations, store.nextQuotationNumber || 1),
       quotationDate,
       validUntil: validUntil || undefined,
+      subject: subject.trim() || undefined,
       clientId: clientId || 0,
       client: clientDetails,
       vehicleLines: finalLines,
@@ -403,6 +405,15 @@ export function QuotationEditorModal({
               type="date"
               value={validUntil}
               onChange={(e) => setValidUntil(e.target.value)}
+            />
+          </label>
+          <label className="op-field" style={{ gridColumn: "1 / -1" }}>
+            <span>Subject Title (Optional)</span>
+            <input
+              type="text"
+              placeholder="e.g. Proposal for Rickshaw Advertisement Campaign"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
             />
           </label>
         </div>
@@ -679,6 +690,7 @@ export function QuotationPrintModal({
     id: quotation.id,
     number: quotation.number,
     billDate: quotation.quotationDate,
+    subject: quotation.subject,
     clientId: quotation.clientId,
     client: quotation.client,
     vehicleLines: quotation.vehicleLines,
@@ -726,6 +738,7 @@ export function QuotationsView({
       num.includes(query) ||
       q.client.firmName.toLowerCase().includes(query) ||
       (q.client.ownerName || "").toLowerCase().includes(query) ||
+      (q.subject || "").toLowerCase().includes(query) ||
       q.client.mobile.includes(query)
     );
   });
